@@ -1,0 +1,201 @@
+@import url('https://fonts.googleapis.com/icon?family=Material+Icons');
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #eef2f7;
+    color: #1e293b;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Studio Halftone Dot Accent */
+.studio-halftone {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.34) 2.5px, transparent 2.5px);
+  background-size: 16px 16px;
+}
+
+/* Tactile Nintendo-inspired Range Sliders */
+input[type='range'].trii-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].trii-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #94a3b8;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease;
+}
+
+input[type='range'].trii-slider:hover::-webkit-slider-thumb,
+input[type='range'].trii-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.15);
+  border-color: #3b82f6;
+}
+
+input[type='range'].trii-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #94a3b8;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease;
+}
+
+/* Character Stage Animations */
+@keyframes trii-breathe {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.008);
+  }
+}
+
+@keyframes trii-jump {
+  0% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  18% {
+    transform: translateY(6px) scale(1.06, 0.93);
+  }
+  48% {
+    transform: translateY(-42px) scale(0.96, 1.05);
+  }
+  75% {
+    transform: translateY(4px) scale(1.04, 0.95);
+  }
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+}
+
+@keyframes trii-dance {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-10px) rotate(-4deg);
+  }
+  45% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  70% {
+    transform: translateY(-10px) rotate(4deg);
+  }
+}
+
+@keyframes trii-poke {
+  0% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.08, 0.91) translateY(8px);
+  }
+  65% {
+    transform: scale(0.95, 1.05) translateY(-10px);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes trii-spin-y {
+  0% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: perspective(900px) rotateY(180deg) scale(1.04);
+  }
+  100% {
+    transform: perspective(900px) rotateY(360deg) scale(1);
+  }
+}
+
+@keyframes trii-wave-arm {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-34deg);
+  }
+  50% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(-36deg);
+  }
+}
+
+@keyframes trii-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.anim-breathe {
+  animation: trii-breathe 3.4s ease-in-out infinite;
+}
+
+.anim-jump {
+  animation: trii-jump 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-dance {
+  animation: trii-dance 0.85s ease-in-out infinite;
+}
+
+.anim-poke {
+  animation: trii-poke 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-spin {
+  animation: trii-spin-y 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-wave-arm {
+  transform-origin: 185px 218px;
+  animation: trii-wave-arm 0.9s ease-in-out 2;
+}
+
+.anim-bubble-pop {
+  animation: trii-bubble-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-breathe,
+  .anim-jump,
+  .anim-dance,
+  .anim-poke,
+  .anim-spin,
+  .anim-wave-arm {
+    animation: none !important;
+  }
+}

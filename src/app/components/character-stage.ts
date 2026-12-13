@@ -1,0 +1,255 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { getFavoriteColorSwatch } from '../core/trii-logic';
+import { TriiExpression, TriiReaction } from '../core/trii-types';
+import { TriiStore } from '../services/trii-store';
+import { TriiAvatar } from './trii-avatar';
+
+@Component({
+  selector: 'app-character-stage',
+  imports: [TriiAvatar, MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section
+      aria-label="Interactive character stage"
+      class="relative flex flex-col items-center justify-between h-full min-h-[460px] select-none"
+    >
+      <!-- Top Floating Stage Controls -->
+      <div class="flex items-center justify-center gap-2 z-10">
+        <button
+          type="button"
+          (click)="store.toggleZoom()"
+          [attr.aria-pressed]="store.zoomMode() === 'portrait'"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/85 backdrop-blur-xs text-xs font-semibold text-slate-700 border border-slate-200/80 shadow-xs hover:bg-white transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">
+            {{ store.zoomMode() === 'portrait' ? 'zoom_out' : 'zoom_in' }}
+          </mat-icon>
+          <span>{{ store.zoomMode() === 'portrait' ? 'Full Body' : 'Face Close-Up' }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="store.toggleEyeTracking()"
+          [attr.aria-pressed]="store.eyeTrackingEnabled()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          [class.bg-sky-50]="store.eyeTrackingEnabled()"
+          [class.text-sky-800]="store.eyeTrackingEnabled()"
+          [class.border-sky-300]="store.eyeTrackingEnabled()"
+          [class.bg-white/85]="!store.eyeTrackingEnabled()"
+          [class.text-slate-600]="!store.eyeTrackingEnabled()"
+          [class.border-slate-200/80]="!store.eyeTrackingEnabled()"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">visibility</mat-icon>
+          <span>Eye Track</span>
+        </button>
+
+        @if (store.dragYaw() !== 0) {
+          <button
+            type="button"
+            (click)="store.setDragYaw(0)"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 text-xs font-semibold text-slate-700 border border-slate-200/80 shadow-xs hover:bg-white transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">center_focus_strong</mat-icon>
+            <span>Center</span>
+          </button>
+        }
+      </div>
+
+      <!-- Speech Bubble -->
+      @if (store.speechBubble()) {
+        <div
+          role="status"
+          aria-live="polite"
+          class="anim-bubble-pop relative z-20 mt-2 max-w-[270px] bg-white px-4 py-2.5 rounded-2xl shadow-[0_8px_24px_rgba(15,23,42,0.12)] border border-slate-200 text-center text-sm font-medium text-slate-800"
+        >
+          {{ store.speechBubble() }}
+          <span
+            class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-white border-r border-b border-slate-200 rotate-45"
+            aria-hidden="true"
+          ></span>
+        </div>
+      }
+
+      <!-- Character Interactive Stage Area -->
+      <div
+        #stageRef
+        (pointermove)="onPointerMove($event)"
+        (pointerdown)="onPointerDown($event)"
+        (pointerup)="onPointerUp($event)"
+        (pointerleave)="onPointerLeave()"
+        class="relative flex-1 w-full flex items-center justify-center cursor-grab active:cursor-grabbing overflow-hidden py-2"
+        data-testid="character-stage"
+      >
+        <!-- Subtle Radial Spotlight behind Character -->
+        <div
+          class="pointer-events-none absolute inset-0 flex items-center justify-center"
+          aria-hidden="true"
+        >
+          <div
+            class="w-[340px] h-[340px] rounded-full opacity-55 blur-2xl transition-colors duration-300"
+            [style.background]="'radial-gradient(circle, ' + auraHex() + '22 0%, rgba(255,255,255,0.85) 55%, transparent 75%)'"
+          ></div>
+        </div>
+
+        <!-- Zoom & 2.5D Rotation Container -->
+        <div
+          class="relative w-[270px] sm:w-[300px] h-[385px] sm:h-[420px] transition-transform duration-300 ease-out"
+          [style.transform]="stageTransform()"
+        >
+          <app-trii-avatar
+            [character]="store.character()"
+            [reaction]="store.activeReaction()"
+            [expression]="store.expressionOverride()"
+            [cursorLook]="store.cursorLook()"
+            [dragYaw]="store.dragYaw()"
+            svgId="main-trii-avatar-svg"
+          />
+        </div>
+      </div>
+
+      <!-- Bottom Interactive Toybox Bar (Reactions + Expressions) -->
+      <div class="w-full max-w-md flex flex-col items-center gap-2 z-10 pb-1">
+        <!-- Quick Reactions -->
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          @for (item of reactionButtons; track item.id) {
+            <button
+              type="button"
+              (click)="triggerReaction(item.id)"
+              [attr.aria-pressed]="store.activeReaction() === item.id"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0"
+              [class.bg-sky-600]="store.activeReaction() === item.id"
+              [class.text-white]="store.activeReaction() === item.id"
+              [class.border-sky-600]="store.activeReaction() === item.id"
+              [class.bg-white/95]="store.activeReaction() !== item.id"
+              [class.text-slate-700]="store.activeReaction() !== item.id"
+              [class.border-slate-200]="store.activeReaction() !== item.id"
+              [class.hover:bg-sky-50]="store.activeReaction() !== item.id"
+            >
+              <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">{{ item.icon }}</mat-icon>
+              <span>{{ item.label }}</span>
+            </button>
+          }
+        </div>
+
+        <!-- Expression Switcher -->
+        <div
+          role="group"
+          aria-label="Face expression preview"
+          class="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 bg-white/80 backdrop-blur-xs p-1 rounded-xl border border-slate-200/80 shadow-xs"
+        >
+          @for (exp of expressionOptions; track exp.id) {
+            <button
+              type="button"
+              (click)="store.setExpression(exp.id)"
+              class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              [class.bg-slate-900]="store.expressionOverride() === exp.id"
+              [class.text-white]="store.expressionOverride() === exp.id"
+              [class.text-slate-600]="store.expressionOverride() !== exp.id"
+              [class.hover:text-slate-900]="store.expressionOverride() !== exp.id"
+            >
+              {{ exp.label }}
+            </button>
+          }
+        </div>
+
+        <p class="text-[11px] text-slate-400 font-medium text-center">
+          Click character to poke · Drag left/right to tilt
+        </p>
+      </div>
+    </section>
+  `,
+})
+export class CharacterStage {
+  protected readonly store = inject(TriiStore);
+  private readonly stageRef = viewChild<ElementRef<HTMLElement>>('stageRef');
+
+  private isDragging = false;
+  private dragStartX = 0;
+  private dragStartYaw = 0;
+  private didMove = signal(false);
+
+  protected readonly reactionButtons: { id: TriiReaction; label: string; icon: string }[] = [
+    { id: 'wave', label: 'Wave', icon: 'waving_hand' },
+    { id: 'jump', label: 'Jump', icon: 'arrow_upward' },
+    { id: 'dance', label: 'Dance', icon: 'music_note' },
+    { id: 'spin', label: 'Spin', icon: '360' },
+    { id: 'wink', label: 'Wink', icon: 'mood' },
+  ];
+
+  protected readonly expressionOptions: { id: TriiExpression; label: string }[] = [
+    { id: 'auto', label: 'Auto' },
+    { id: 'happy', label: 'Smile' },
+    { id: 'laugh', label: 'Laugh' },
+    { id: 'wink', label: 'Wink' },
+    { id: 'cool', label: 'Cool' },
+    { id: 'surprised', label: 'Whoa' },
+    { id: 'shy', label: 'Shy' },
+  ];
+
+  protected readonly auraHex = computed(
+    () => getFavoriteColorSwatch(this.store.character().favoriteColorId).hex
+  );
+
+  protected readonly stageTransform = computed(() => {
+    const zoom = this.store.zoomMode() === 'portrait' ? 'scale(1.66) translateY(74px)' : 'scale(1)';
+    const yaw = this.store.dragYaw();
+    return `${zoom} perspective(900px) rotateY(${yaw}deg)`;
+  });
+
+  protected triggerReaction(reaction: TriiReaction): void {
+    this.store.triggerReaction(reaction);
+  }
+
+  protected onPointerDown(event: PointerEvent): void {
+    this.isDragging = true;
+    this.dragStartX = event.clientX;
+    this.dragStartYaw = this.store.dragYaw();
+    this.didMove.set(false);
+  }
+
+  protected onPointerMove(event: PointerEvent): void {
+    const el = this.stageRef()?.nativeElement;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const nx = ((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      const ny = ((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+      this.store.setCursorLook(
+        Math.max(-1, Math.min(1, nx)),
+        Math.max(-1, Math.min(1, ny))
+      );
+    }
+
+    if (this.isDragging) {
+      const dx = event.clientX - this.dragStartX;
+      if (Math.abs(dx) > 6) {
+        this.didMove.set(true);
+      }
+      this.store.setDragYaw(this.dragStartYaw + dx * 0.25);
+    }
+  }
+
+  protected onPointerUp(event: PointerEvent): void {
+    if (!this.isDragging) return;
+    this.isDragging = false;
+    if (!this.didMove()) {
+      // Quick click pokes the character!
+      this.store.triggerReaction('poke');
+    } else if (Math.abs(event.clientX - this.dragStartX) > 10 && Math.abs(this.store.dragYaw()) < 6) {
+      this.store.setDragYaw(0);
+    }
+  }
+
+  protected onPointerLeave(): void {
+    this.isDragging = false;
+    this.store.setCursorLook(0, 0);
+  }
+}

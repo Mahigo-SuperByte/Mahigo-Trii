@@ -1,0 +1,50 @@
+<div
+  class="relative min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-[#F4F7FB] via-[#EDF1F7] to-[#E5EAF2] flex flex-col justify-between"
+>
+  <!-- Halftone Studio Accents (matching reference corners) -->
+  <div
+    class="pointer-events-none fixed top-0 right-16 w-44 h-44 rounded-full studio-halftone opacity-45 -translate-y-10"
+    aria-hidden="true"
+  ></div>
+  <div
+    class="pointer-events-none fixed bottom-0 left-10 w-52 h-52 rounded-full studio-halftone opacity-45 translate-y-14"
+    aria-hidden="true"
+  ></div>
+
+  <!-- Top Header -->
+  <app-studio-header (exportCard)="handleExportCard()" />
+
+  <!-- Main 3-Column Geminii Trii Studio -->
+  <main
+    class="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-6 grid grid-cols-1 lg:grid-cols-[248px_minmax(320px,1fr)_395px] xl:grid-cols-[268px_minmax(380px,1fr)_420px] gap-5 lg:gap-6 items-center"
+  >
+    <!-- Left Column: Feature Categories (desktop order 1, mobile order 2) -->
+    <div class="order-2 lg:order-1 w-full">
+      <app-category-nav />
+    </div>
+
+    <!-- Center Column: Interactive 2.5D Character Stage (mobile order 1) -->
+    <div class="order-1 lg:order-2 w-full h-full flex items-center justify-center">
+      <app-character-stage class="w-full h-full" />
+    </div>
+
+    <!-- Right Column: Style Grid, Sliders, Modifiers, Swatches & Profile Card (mobile order 3) -->
+    <div class="order-3 w-full">
+      <app-feature-inspector />
+    </div>
+  </main>
+
+  <!-- Toast Banner for Save / Export -->
+  @if (store.statusBanner() || exportStatus()) {
+    <div
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-lg anim-bubble-pop"
+    >
+      {{ store.statusBanner() || exportStatus() }}
+    </div>
+  }
+
+  <!-- Interactive Trii Plaza Modal -->
+  <app-plaza-modal />
+</div>

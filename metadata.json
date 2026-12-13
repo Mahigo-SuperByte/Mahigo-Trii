@@ -1,0 +1,6 @@
+{
+  "name": "Geminii Trii",
+  "description": "Geminii Trii (Nano Binanas) — An ultra-interactive Mii-inspired character creation studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
