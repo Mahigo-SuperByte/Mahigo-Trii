@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import {
   EARRING_OPTIONS,
+  EAR_STYLE_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
   EYE_STYLE_OPTIONS,
   FACE_SHAPE_OPTIONS,
@@ -9,6 +10,7 @@ import {
   GLASSES_OPTIONS,
   HAIR_STYLE_OPTIONS,
   HEADWEAR_OPTIONS,
+  InfiniteNameStyle,
   MOUTH_STYLE_OPTIONS,
   NOSE_STYLE_OPTIONS,
   OUTFIT_OPTIONS,
@@ -16,6 +18,7 @@ import {
   getFavoriteColorSwatch,
 } from '../core/trii-logic';
 import {
+  EARRING_COLORS,
   EYE_COLORS,
   FAVORITE_COLORS,
   GLASSES_COLORS,
@@ -25,6 +28,8 @@ import {
   TRII_REGIONS,
 } from '../core/trii-presets';
 import {
+  EarStyleId,
+  EarringStyleId,
   EyebrowStyleId,
   FaceShapeId,
   FacialHairStyleId,
@@ -38,26 +43,58 @@ import {
   TriiGender,
 } from '../core/trii-types';
 import { TriiStore } from '../services/trii-store';
+import { FacePaintEditor } from './face-paint-editor';
+import { RigEditor } from './rig-editor';
 import { TriiFlag } from './trii-flag';
 
 @Component({
   selector: 'app-feature-inspector',
-  imports: [TriiFlag, MatIconModule],
+  imports: [TriiFlag, FacePaintEditor, RigEditor, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-3.5 w-full">
-      @if (store.activeCategory() === 'profile') {
-        <!-- Full Name, Gender, Creator & Nationality Editor Card -->
+      @if (store.activeCategory() === 'facePaint') {
+        <app-face-paint-editor />
+      } @else if (store.activeCategory() === 'rigging') {
+        <app-rig-editor />
+      } @else if (store.activeCategory() === 'profile') {
+        <!-- Name, Infinite Names, Voice Studio, Region & Portable Files -->
         <section
-          aria-label="Character identity and region"
-          class="bg-white/95 rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80 flex flex-col gap-3.5"
+          aria-label="Character identity, infinite names, and voice studio"
+          class="bg-white/95 rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80 flex flex-col gap-3"
         >
-          <div class="flex items-center justify-between">
-            <h2 class="font-display text-base font-bold text-slate-900">Name &amp; Creator</h2>
-            <span class="text-xs font-medium text-slate-400">Live Profile Card</span>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-display text-base font-bold text-slate-900">Name &amp; Voice Studio</h2>
+            <button
+              type="button"
+              (click)="store.generateNewName(nameStyle())"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">all_inclusive</mat-icon>
+              <span>Infinite Name</span>
+            </button>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Name Generator Styles -->
+          <div class="flex flex-wrap gap-1">
+            @for (st of nameStyles; track st.id) {
+              <button
+                type="button"
+                (click)="selectNameStyle(st.id)"
+                class="px-2 py-0.5 rounded-lg text-[10px] font-semibold border cursor-pointer"
+                [class.bg-[#E8F2FF]]="nameStyle() === st.id"
+                [class.border-[#4A90E2]]="nameStyle() === st.id"
+                [class.text-sky-900]="nameStyle() === st.id"
+                [class.bg-slate-50]="nameStyle() !== st.id"
+                [class.border-slate-200]="nameStyle() !== st.id"
+                [class.text-slate-600]="nameStyle() !== st.id"
+              >
+                {{ st.label }}
+              </button>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label class="flex flex-col gap-1">
               <span class="text-xs font-semibold text-slate-600">Character Name</span>
               <input
@@ -66,7 +103,7 @@ import { TriiFlag } from './trii-flag';
                 [value]="char().name"
                 (input)="onTextChange('name', $event)"
                 placeholder="Enter name"
-                class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
+                class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
               />
             </label>
 
@@ -78,42 +115,39 @@ import { TriiFlag } from './trii-flag';
                 [value]="char().creator"
                 (input)="onTextChange('creator', $event)"
                 placeholder="Creator name"
-                class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
+                class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
               />
             </label>
           </div>
 
           <!-- Gender Selector -->
-          <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-semibold text-slate-600">Gender</span>
-            <div class="grid grid-cols-3 gap-2">
-              @for (g of genderOptions; track g) {
-                <button
-                  type="button"
-                  (click)="store.patchCharacter({ gender: g })"
-                  class="py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap"
-                  [class.bg-[#E8F2FF]]="char().gender === g"
-                  [class.border-[#4A90E2]]="char().gender === g"
-                  [class.text-slate-900]="char().gender === g"
-                  [class.bg-slate-50]="char().gender !== g"
-                  [class.border-slate-200]="char().gender !== g"
-                  [class.text-slate-600]="char().gender !== g"
-                >
-                  {{ g }}
-                </button>
-              }
-            </div>
+          <div class="grid grid-cols-3 gap-2">
+            @for (g of genderOptions; track g) {
+              <button
+                type="button"
+                (click)="store.patchCharacter({ gender: g })"
+                class="py-1.5 px-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap"
+                [class.bg-[#E8F2FF]]="char().gender === g"
+                [class.border-[#4A90E2]]="char().gender === g"
+                [class.text-slate-900]="char().gender === g"
+                [class.bg-slate-50]="char().gender !== g"
+                [class.border-slate-200]="char().gender !== g"
+                [class.text-slate-600]="char().gender !== g"
+              >
+                {{ g }}
+              </button>
+            }
           </div>
 
           <!-- Nationality / Region Selector -->
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-1">
             <span class="text-xs font-semibold text-slate-600">Nationality / Region</span>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            <div class="grid grid-cols-3 gap-1.5 max-h-24 overflow-y-auto pr-0.5">
               @for (reg of regionList; track reg.code) {
                 <button
                   type="button"
                   (click)="store.setRegion(reg.code)"
-                  class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer truncate"
+                  class="flex items-center gap-1.5 px-2 py-1 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer truncate"
                   [class.bg-[#E8F2FF]]="char().regionCode === reg.code"
                   [class.border-[#4A90E2]]="char().regionCode === reg.code"
                   [class.text-slate-900]="char().regionCode === reg.code"
@@ -121,25 +155,86 @@ import { TriiFlag } from './trii-flag';
                   [class.border-slate-200]="char().regionCode !== reg.code"
                   [class.text-slate-600]="char().regionCode !== reg.code"
                 >
-                  <app-trii-flag [code]="reg.code" sizeClass="w-5 h-3.5" />
+                  <app-trii-flag [code]="reg.code" sizeClass="w-4 h-3" />
                   <span class="truncate">{{ reg.name }}</span>
                 </button>
               }
             </div>
           </div>
 
-          <!-- Catchphrase -->
-          <label class="flex flex-col gap-1">
-            <span class="text-xs font-semibold text-slate-600">Greeting Catchphrase</span>
-            <input
-              type="text"
-              maxlength="70"
-              [value]="char().catchphrase"
-              (input)="onTextChange('catchphrase', $event)"
-              placeholder="Say something cheerful..."
-              class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
-            />
-          </label>
+          <!-- Catchphrase + Human Formant Voice TTS -->
+          <div class="flex items-end gap-2">
+            <label class="flex-1 flex flex-col gap-1">
+              <span class="text-xs font-semibold text-slate-600">Greeting Catchphrase</span>
+              <input
+                type="text"
+                maxlength="70"
+                [value]="char().catchphrase"
+                (input)="onTextChange('catchphrase', $event)"
+                placeholder="Say something cheerful..."
+                class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
+              />
+            </label>
+            <button
+              type="button"
+              (click)="store.speakCurrentGreeting()"
+              class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">record_voice_over</mat-icon>
+              <span>Speak</span>
+            </button>
+          </div>
+
+          <!-- Tomodachi Formant Voice Tuning -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-700">Mii Formant Voice (Web Audio TTS)</span>
+              <span class="text-[10px] font-mono text-slate-400">Pitch {{ char().voice.pitch }}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+              <label class="flex flex-col gap-0.5 text-[10px] font-semibold text-slate-600">
+                <span>Pitch</span>
+                <input type="range" min="0.65" max="1.65" step="0.02" [value]="char().voice.pitch" (input)="onVoiceSlider('pitch', $event)" class="trii-slider" />
+              </label>
+              <label class="flex flex-col gap-0.5 text-[10px] font-semibold text-slate-600">
+                <span>Speed</span>
+                <input type="range" min="0.7" max="1.5" step="0.02" [value]="char().voice.speed" (input)="onVoiceSlider('speed', $event)" class="trii-slider" />
+              </label>
+              <label class="flex flex-col gap-0.5 text-[10px] font-semibold text-slate-600">
+                <span>Warmth</span>
+                <input type="range" min="0.75" max="1.3" step="0.02" [value]="char().voice.warmth" (input)="onVoiceSlider('warmth', $event)" class="trii-slider" />
+              </label>
+              <label class="flex flex-col gap-0.5 text-[10px] font-semibold text-slate-600">
+                <span>Vibrato</span>
+                <input type="range" min="0" max="1" step="0.05" [value]="char().voice.vibrato" (input)="onVoiceSlider('vibrato', $event)" class="trii-slider" />
+              </label>
+            </div>
+          </div>
+
+          <!-- CarryTrii .cti & Instructions .txt -->
+          <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-100">
+            <button
+              type="button"
+              (click)="store.downloadCarryTriiBinary()"
+              class="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer"
+            >
+              <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">sim_card_download</mat-icon>
+              <span>Save .cti</span>
+            </button>
+            <label class="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-semibold hover:bg-slate-200 cursor-pointer">
+              <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">upload</mat-icon>
+              <span>Load .cti</span>
+              <input type="file" accept=".cti" (change)="onImportCti($event)" class="sr-only" />
+            </label>
+            <button
+              type="button"
+              (click)="store.downloadMiiInstructions()"
+              class="inline-flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-100 cursor-pointer"
+            >
+              <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">menu_book</mat-icon>
+              <span>Manual</span>
+            </button>
+          </div>
         </section>
       } @else {
         <!-- Top Row: Style Picker Grid + 3 Transform Sliders -->
@@ -150,7 +245,7 @@ import { TriiFlag } from './trii-flag';
             class="bg-white/95 rounded-2xl p-3 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80"
           >
             <div
-              class="grid gap-2"
+              class="grid gap-1.5"
               [class.grid-cols-4]="store.activeCategory() === 'hair' || store.activeCategory() === 'eyes' || store.activeCategory() === 'mouth'"
               [class.grid-cols-3]="store.activeCategory() !== 'hair' && store.activeCategory() !== 'eyes' && store.activeCategory() !== 'mouth'"
             >
@@ -251,6 +346,23 @@ import { TriiFlag } from './trii-flag';
                     </button>
                   }
                 }
+                @case ('ear') {
+                  @for (opt of earStyles; track opt) {
+                    <button
+                      type="button"
+                      (click)="store.patchCharacter({ earStyle: opt })"
+                      [attr.aria-label]="'Ear ' + opt"
+                      [class]="tileClass(char().earStyle === opt)"
+                    >
+                      <div class="flex flex-col items-center gap-0.5">
+                        <svg viewBox="0 0 36 36" class="w-6 h-6" aria-hidden="true">
+                          <path [attr.d]="earTilePath(opt)" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linejoin="round" />
+                        </svg>
+                        <span class="text-[8.5px] font-bold text-slate-600 leading-none">{{ earShortLabel(opt) }}</span>
+                      </div>
+                    </button>
+                  }
+                }
                 @case ('facialHair') {
                   @for (opt of facialHairStyles; track opt) {
                     <button
@@ -294,12 +406,12 @@ import { TriiFlag } from './trii-flag';
                     <button
                       type="button"
                       (click)="store.patchCharacter({ outfitStyle: opt })"
-                      [attr.aria-label]="'Outfit ' + opt"
+                      [attr.aria-label]="'Outfit ' + outfitShortLabel(opt)"
                       [class]="tileClass(char().outfitStyle === opt)"
                     >
-                      <div class="flex flex-col items-center gap-0.5">
-                        <mat-icon class="!text-[20px] !w-[20px] !h-[20px] text-slate-700">checkroom</mat-icon>
-                        <span class="text-[9px] font-bold text-slate-600 leading-tight text-center">
+                      <div class="flex flex-col items-center gap-0.5 px-1 w-full">
+                        <mat-icon class="!text-[15px] !w-[15px] !h-[15px] text-slate-700">checkroom</mat-icon>
+                        <span class="text-[8.5px] font-bold text-slate-600 leading-none text-center whitespace-nowrap">
                           {{ outfitShortLabel(opt) }}
                         </span>
                       </div>
@@ -363,125 +475,150 @@ import { TriiFlag } from './trii-flag';
           </section>
         </div>
 
-        <!-- Middle Row: 6 Detail Modifiers + Color Swatches & Reset -->
+        <!-- Middle Row: Detail Modifiers (or Earrings Picker on Ear tab!) + Color Swatches -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Middle-Left: 6 Quick Detail & Accessory Modifiers -->
-          <section
-            aria-label="Detail and accessory modifiers"
-            class="bg-white/95 rounded-2xl p-3 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80"
-          >
-            <div class="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                (click)="store.patchCharacter({ hairFlip: !char().hairFlip })"
-                [attr.aria-pressed]="char().hairFlip"
-                title="Flip Hair Side"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().hairFlip"
-                [class.border-[#4A90E2]]="char().hairFlip"
-                [class.text-sky-900]="char().hairFlip"
-                [class.bg-slate-50]="!char().hairFlip"
-                [class.border-slate-200]="!char().hairFlip"
-                [class.text-slate-600]="!char().hairFlip"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">flip</mat-icon>
-                <span>Flip Hair</span>
-              </button>
+          @if (store.activeCategory() === 'ear') {
+            <section
+              aria-label="Earring styles"
+              class="bg-white/95 rounded-2xl p-3 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80"
+            >
+              <div class="text-xs font-semibold text-slate-600 mb-2">Earring Style</div>
+              <div class="grid grid-cols-3 gap-1.5">
+                @for (earring of earringOptions; track earring) {
+                  <button
+                    type="button"
+                    (click)="store.patchCharacter({ earrings: earring })"
+                    class="h-10 px-1 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer truncate"
+                    [class.bg-[#E8F2FF]]="char().earrings === earring"
+                    [class.border-[#4A90E2]]="char().earrings === earring"
+                    [class.text-sky-900]="char().earrings === earring"
+                    [class.bg-slate-50]="char().earrings !== earring"
+                    [class.border-slate-200]="char().earrings !== earring"
+                    [class.text-slate-600]="char().earrings !== earring"
+                  >
+                    {{ earringShortLabel(earring) }}
+                  </button>
+                }
+              </div>
+            </section>
+          } @else {
+            <section
+              aria-label="Detail and accessory modifiers"
+              class="bg-white/95 rounded-2xl p-3 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80"
+            >
+              <div class="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  (click)="store.patchCharacter({ hairFlip: !char().hairFlip })"
+                  [attr.aria-pressed]="char().hairFlip"
+                  title="Flip Hair Side"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().hairFlip"
+                  [class.border-[#4A90E2]]="char().hairFlip"
+                  [class.text-sky-900]="char().hairFlip"
+                  [class.bg-slate-50]="!char().hairFlip"
+                  [class.border-slate-200]="!char().hairFlip"
+                  [class.text-slate-600]="!char().hairFlip"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">flip</mat-icon>
+                  <span>Flip Hair</span>
+                </button>
 
-              <button
-                type="button"
-                (click)="store.patchCharacter({ blushEnabled: !char().blushEnabled })"
-                [attr.aria-pressed]="char().blushEnabled"
-                title="Toggle Cheek Blush"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().blushEnabled"
-                [class.border-[#4A90E2]]="char().blushEnabled"
-                [class.text-sky-900]="char().blushEnabled"
-                [class.bg-slate-50]="!char().blushEnabled"
-                [class.border-slate-200]="!char().blushEnabled"
-                [class.text-slate-600]="!char().blushEnabled"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">face_retouching_natural</mat-icon>
-                <span>Blush</span>
-              </button>
+                <button
+                  type="button"
+                  (click)="store.patchCharacter({ blushEnabled: !char().blushEnabled })"
+                  [attr.aria-pressed]="char().blushEnabled"
+                  title="Toggle Cheek Blush"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().blushEnabled"
+                  [class.border-[#4A90E2]]="char().blushEnabled"
+                  [class.text-sky-900]="char().blushEnabled"
+                  [class.bg-slate-50]="!char().blushEnabled"
+                  [class.border-slate-200]="!char().blushEnabled"
+                  [class.text-slate-600]="!char().blushEnabled"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">face_retouching_natural</mat-icon>
+                  <span>Blush</span>
+                </button>
 
-              <button
-                type="button"
-                (click)="store.patchCharacter({ frecklesEnabled: !char().frecklesEnabled })"
-                [attr.aria-pressed]="char().frecklesEnabled"
-                title="Toggle Freckles"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().frecklesEnabled"
-                [class.border-[#4A90E2]]="char().frecklesEnabled"
-                [class.text-sky-900]="char().frecklesEnabled"
-                [class.bg-slate-50]="!char().frecklesEnabled"
-                [class.border-slate-200]="!char().frecklesEnabled"
-                [class.text-slate-600]="!char().frecklesEnabled"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">grain</mat-icon>
-                <span>Freckles</span>
-              </button>
+                <button
+                  type="button"
+                  (click)="store.patchCharacter({ frecklesEnabled: !char().frecklesEnabled })"
+                  [attr.aria-pressed]="char().frecklesEnabled"
+                  title="Toggle Freckles"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().frecklesEnabled"
+                  [class.border-[#4A90E2]]="char().frecklesEnabled"
+                  [class.text-sky-900]="char().frecklesEnabled"
+                  [class.bg-slate-50]="!char().frecklesEnabled"
+                  [class.border-slate-200]="!char().frecklesEnabled"
+                  [class.text-slate-600]="!char().frecklesEnabled"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">grain</mat-icon>
+                  <span>Freckles</span>
+                </button>
 
-              <button
-                type="button"
-                (click)="cycleEarrings()"
-                [attr.aria-pressed]="char().earrings !== 'none'"
-                title="Cycle Earrings"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().earrings !== 'none'"
-                [class.border-[#4A90E2]]="char().earrings !== 'none'"
-                [class.text-sky-900]="char().earrings !== 'none'"
-                [class.bg-slate-50]="char().earrings === 'none'"
-                [class.border-slate-200]="char().earrings === 'none'"
-                [class.text-slate-600]="char().earrings === 'none'"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">diamond</mat-icon>
-                <span>Earrings</span>
-              </button>
+                <button
+                  type="button"
+                  (click)="cycleEarrings()"
+                  [attr.aria-pressed]="char().earrings !== 'none'"
+                  title="Cycle Earrings"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().earrings !== 'none'"
+                  [class.border-[#4A90E2]]="char().earrings !== 'none'"
+                  [class.text-sky-900]="char().earrings !== 'none'"
+                  [class.bg-slate-50]="char().earrings === 'none'"
+                  [class.border-slate-200]="char().earrings === 'none'"
+                  [class.text-slate-600]="char().earrings === 'none'"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">diamond</mat-icon>
+                  <span>Earrings</span>
+                </button>
 
-              <button
-                type="button"
-                (click)="cycleHeadwear()"
-                [attr.aria-pressed]="char().headwear !== 'none'"
-                title="Cycle Hats and Headwear"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().headwear !== 'none'"
-                [class.border-[#4A90E2]]="char().headwear !== 'none'"
-                [class.text-sky-900]="char().headwear !== 'none'"
-                [class.bg-slate-50]="char().headwear === 'none'"
-                [class.border-slate-200]="char().headwear === 'none'"
-                [class.text-slate-600]="char().headwear === 'none'"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">workspace_premium</mat-icon>
-                <span>Hat</span>
-              </button>
+                <button
+                  type="button"
+                  (click)="cycleHeadwear()"
+                  [attr.aria-pressed]="char().headwear !== 'none'"
+                  title="Cycle Hats and Headwear"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().headwear !== 'none'"
+                  [class.border-[#4A90E2]]="char().headwear !== 'none'"
+                  [class.text-sky-900]="char().headwear !== 'none'"
+                  [class.bg-slate-50]="char().headwear === 'none'"
+                  [class.border-slate-200]="char().headwear === 'none'"
+                  [class.text-slate-600]="char().headwear === 'none'"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">workspace_premium</mat-icon>
+                  <span>Hat</span>
+                </button>
 
-              <button
-                type="button"
-                (click)="store.patchCharacter({ showShirtFlag: !char().showShirtFlag })"
-                [attr.aria-pressed]="char().showShirtFlag"
-                title="Toggle Shirt Flag Crest"
-                class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
-                [class.bg-[#E8F2FF]]="char().showShirtFlag"
-                [class.border-[#4A90E2]]="char().showShirtFlag"
-                [class.text-sky-900]="char().showShirtFlag"
-                [class.bg-slate-50]="!char().showShirtFlag"
-                [class.border-slate-200]="!char().showShirtFlag"
-                [class.text-slate-600]="!char().showShirtFlag"
-              >
-                <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">flag</mat-icon>
-                <span>Crest</span>
-              </button>
-            </div>
-          </section>
+                <button
+                  type="button"
+                  (click)="store.patchCharacter({ showShirtFlag: !char().showShirtFlag })"
+                  [attr.aria-pressed]="char().showShirtFlag"
+                  title="Toggle Shirt Flag Crest"
+                  class="flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl border text-[10px] font-semibold transition-all cursor-pointer"
+                  [class.bg-[#E8F2FF]]="char().showShirtFlag"
+                  [class.border-[#4A90E2]]="char().showShirtFlag"
+                  [class.text-sky-900]="char().showShirtFlag"
+                  [class.bg-slate-50]="!char().showShirtFlag"
+                  [class.border-slate-200]="!char().showShirtFlag"
+                  [class.text-slate-600]="!char().showShirtFlag"
+                >
+                  <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">flag</mat-icon>
+                  <span>Crest</span>
+                </button>
+              </div>
+            </section>
+          }
 
-          <!-- Middle-Right: Color Swatches & Quick Nudge -->
+          <!-- Middle-Right: Color Swatches (includes Earring Color on Ear tab!) -->
           <section
             aria-label="Color palette and quick actions"
             class="bg-white/95 rounded-2xl p-3.5 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80 flex flex-col justify-between gap-2.5"
           >
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-slate-600 truncate">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">
                 {{ colorPaletteLabel() }}
               </span>
               <div class="flex items-center gap-1">
@@ -518,7 +655,6 @@ import { TriiFlag } from './trii-flag';
               </div>
             </div>
 
-            <!-- Swatch Strip -->
             <div class="grid grid-cols-5 gap-1.5">
               @for (swatch of activeSwatches(); track swatch.id) {
                 <button
@@ -540,14 +676,14 @@ import { TriiFlag } from './trii-flag';
         </div>
       }
 
-      <!-- Bottom Profile Card (Exact Reference Match!) -->
+      <!-- Bottom Profile Card -->
       <button
         type="button"
         (click)="store.selectCategory('profile')"
         aria-label="Edit character Name, Gender, Creator, and Nationality"
         class="w-full text-left bg-white/95 rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.06)] border border-slate-200/80 hover:border-sky-300 transition-all cursor-pointer group"
       >
-        <div class="flex items-start justify-between border-b border-slate-100 pb-2.5 mb-2.5">
+        <div class="flex items-start justify-between border-b border-slate-100 pb-2 mb-2">
           <div>
             <div class="text-[11px] font-medium text-slate-400">Name</div>
             <div class="font-display text-lg font-bold text-slate-900 leading-tight group-hover:text-sky-700 transition-colors">
@@ -559,7 +695,7 @@ import { TriiFlag } from './trii-flag';
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 border-b border-slate-100 pb-2.5 mb-2.5">
+        <div class="grid grid-cols-2 gap-3 border-b border-slate-100 pb-2 mb-2">
           <div>
             <div class="text-[11px] font-medium text-slate-400">Gender</div>
             <div class="flex items-center gap-1.5 text-sm font-semibold text-slate-800 mt-0.5">
@@ -586,15 +722,12 @@ import { TriiFlag } from './trii-flag';
           </div>
         </div>
 
-        <div class="border-b border-slate-100 pb-2.5 mb-2.5">
-          <div class="text-[11px] font-medium text-slate-400">Creator</div>
-          <div class="text-sm font-semibold text-slate-800 mt-0.5">{{ char().creator }}</div>
-        </div>
-
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <div>
-            <div class="text-[11px] font-medium text-slate-400">Nationality/Region</div>
-            <div class="text-sm font-semibold text-slate-800 mt-0.5">{{ regionName() }}</div>
+            <div class="text-[11px] font-medium text-slate-400">Creator · Nationality</div>
+            <div class="text-xs font-semibold text-slate-800 mt-0.5">
+              {{ char().creator }} · {{ regionName() }}
+            </div>
           </div>
           <span class="text-xs font-semibold text-sky-600 opacity-0 group-hover:opacity-100 transition-opacity">
             Edit Info
@@ -608,12 +741,25 @@ export class FeatureInspector {
   protected readonly store = inject(TriiStore);
 
   protected readonly char = this.store.character;
+  protected readonly nameStyle = signal<InfiniteNameStyle>('all');
+
+  protected readonly nameStyles: { id: InfiniteNameStyle; label: string }[] = [
+    { id: 'all', label: 'Any' },
+    { id: 'cozy', label: 'Cozy' },
+    { id: 'global', label: 'Global' },
+    { id: 'cosmic', label: 'Cosmic' },
+    { id: 'royal', label: 'Royal' },
+    { id: 'arcade', label: 'Arcade' },
+  ];
+
   protected readonly faceShapes = FACE_SHAPE_OPTIONS;
   protected readonly hairStyles = HAIR_STYLE_OPTIONS;
   protected readonly eyebrowStyles = EYEBROW_STYLE_OPTIONS;
   protected readonly eyeStyles = EYE_STYLE_OPTIONS;
   protected readonly noseStyles = NOSE_STYLE_OPTIONS;
   protected readonly mouthStyles = MOUTH_STYLE_OPTIONS;
+  protected readonly earStyles = EAR_STYLE_OPTIONS;
+  protected readonly earringOptions = EARRING_OPTIONS;
   protected readonly facialHairStyles = FACIAL_HAIR_OPTIONS;
   protected readonly glassesStyles = GLASSES_OPTIONS;
   protected readonly outfitStyles = OUTFIT_OPTIONS;
@@ -641,11 +787,14 @@ export class FeatureInspector {
       eyes: 'Eyes',
       nose: 'Nose',
       mouth: 'Mouth',
+      ear: 'Ear & Earrings',
       facialHair: 'Facial Hair',
       glasses: 'Glasses',
-      body: 'Body',
+      facePaint: 'Face Paint',
+      body: 'Body & Dresses',
+      rigging: 'Skeleton Rigging',
       favoriteColor: 'Favorite Color',
-      profile: 'Name & Creator',
+      profile: 'Name & Voice',
     };
     return map[this.store.activeCategory()] ?? 'Style';
   });
@@ -662,6 +811,8 @@ export class FeatureInspector {
         return 'Eye Color';
       case 'mouth':
         return 'Lip Tint';
+      case 'ear':
+        return 'Earring Color';
       case 'facialHair':
         return 'Beard Color';
       case 'glasses':
@@ -683,12 +834,18 @@ export class FeatureInspector {
         return EYE_COLORS;
       case 'mouth':
         return MOUTH_COLORS;
+      case 'ear':
+        return EARRING_COLORS;
       case 'glasses':
         return GLASSES_COLORS;
       default:
         return FAVORITE_COLORS.slice(0, 10);
     }
   });
+
+  protected selectNameStyle(style: InfiniteNameStyle): void {
+    this.nameStyle.set(style);
+  }
 
   protected isColorSelected(swatch: TriiColorSwatch): boolean {
     const c = this.char();
@@ -705,6 +862,8 @@ export class FeatureInspector {
         return c.eyeColor.toLowerCase() === swatch.hex.toLowerCase();
       case 'mouth':
         return c.mouthColor.toLowerCase() === swatch.hex.toLowerCase();
+      case 'ear':
+        return c.earringsColor.toLowerCase() === swatch.hex.toLowerCase();
       case 'glasses':
         return c.glassesColor.toLowerCase() === swatch.hex.toLowerCase();
       default:
@@ -732,6 +891,12 @@ export class FeatureInspector {
       case 'mouth':
         this.store.patchCharacter({ mouthColor: swatch.hex });
         break;
+      case 'ear':
+        this.store.patchCharacter({
+          earringsColor: swatch.hex,
+          earrings: this.char().earrings === 'none' ? 'gold-studs' : this.char().earrings,
+        });
+        break;
       case 'glasses':
         this.store.patchCharacter({ glassesColor: swatch.hex });
         break;
@@ -748,9 +913,24 @@ export class FeatureInspector {
     this.store.updateSlider(fieldId as keyof TriiCharacter, val);
   }
 
+  protected onVoiceSlider(field: 'pitch' | 'speed' | 'warmth' | 'vibrato', event: Event): void {
+    const val = Number.parseFloat((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(val)) return;
+    this.store.patchVoice({ [field]: val });
+  }
+
   protected onTextChange(field: 'name' | 'creator' | 'catchphrase', event: Event): void {
     const inputEl = event.target as HTMLInputElement;
     this.store.patchCharacter({ [field]: inputEl.value }, false);
+  }
+
+  protected async onImportCti(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      await this.store.importCarryTriiFile(file);
+      input.value = '';
+    }
   }
 
   protected cycleEarrings(): void {
@@ -774,6 +954,30 @@ export class FeatureInspector {
     return `${base} bg-slate-50/80 border-slate-200 hover:bg-white hover:border-slate-300`;
   }
 
+  protected earShortLabel(opt: EarStyleId): string {
+    const map: Record<EarStyleId, string> = {
+      'classic-round': 'Classic',
+      'pointed-elf': 'Elf Point',
+      'compact-tuck': 'Tucked',
+      'wide-cup': 'Wide',
+      'heart-lobe': 'Lobe',
+      'small-flat': 'Small',
+    };
+    return map[opt];
+  }
+
+  protected earringShortLabel(opt: EarringStyleId): string {
+    const map: Record<EarringStyleId, string> = {
+      none: 'None',
+      'gold-studs': 'Studs',
+      'silver-hoops': 'Hoops',
+      'gem-drops': 'Gem Drops',
+      'star-studs': 'Stars',
+      'double-rings': 'Double',
+    };
+    return map[opt];
+  }
+
   protected outfitShortLabel(opt: OutfitStyleId): string {
     const map: Record<OutfitStyleId, string> = {
       'national-jersey': 'Jersey',
@@ -782,6 +986,24 @@ export class FeatureInspector {
       'classic-tee': 'Tee',
       'formal-blazer': 'Blazer',
       'cozy-sweater': 'Sweater',
+      'shirt-and-skirt': 'Shirt & Skirt',
+      'sleeveless-dress': 'Sleeveless',
+      'sun-dress': 'Sun Dress',
+      'pleated-dress': 'Pleated',
+      'overalls-skirt': 'Overalls',
+      'tunic-kurta': 'Kurta',
+    };
+    return map[opt];
+  }
+
+  protected earTilePath(opt: EarStyleId): string {
+    const map: Record<EarStyleId, string> = {
+      'classic-round': 'M13,9 C26,9 26,27 13,27',
+      'pointed-elf': 'M12,13 C18,9 27,6 28,9 C25,18 22,26 12,27',
+      'compact-tuck': 'M14,11 C21,11 21,25 14,25',
+      'wide-cup': 'M11,8 C28,7 28,29 11,28',
+      'heart-lobe': 'M13,10 C24,8 25,21 19,27 C15,29 13,26 13,23',
+      'small-flat': 'M14,13 C20,14 20,23 14,24',
     };
     return map[opt];
   }

@@ -1,5 +1,8 @@
 import {
   DEFAULT_NUSRAT,
+  DEFAULT_RIG,
+  DEFAULT_VOICE,
+  EARRING_COLORS,
   EYE_COLORS,
   FAVORITE_COLORS,
   GLASSES_COLORS,
@@ -9,6 +12,7 @@ import {
   TRII_REGIONS,
 } from './trii-presets';
 import {
+  EarStyleId,
   EarringStyleId,
   EyebrowStyleId,
   EyeStyleId,
@@ -20,6 +24,8 @@ import {
   MouthStyleId,
   NoseStyleId,
   OutfitStyleId,
+  TriiBoneKey,
+  TriiBoneRig,
   TriiCategoryId,
   TriiCharacter,
   TriiGender,
@@ -102,6 +108,15 @@ export const MOUTH_STYLE_OPTIONS: MouthStyleId[] = [
   'cheerful-tooth',
 ];
 
+export const EAR_STYLE_OPTIONS: EarStyleId[] = [
+  'classic-round',
+  'pointed-elf',
+  'compact-tuck',
+  'wide-cup',
+  'heart-lobe',
+  'small-flat',
+];
+
 export const FACIAL_HAIR_OPTIONS: FacialHairStyleId[] = [
   'none',
   'neat-mustache',
@@ -131,6 +146,12 @@ export const OUTFIT_OPTIONS: OutfitStyleId[] = [
   'classic-tee',
   'formal-blazer',
   'cozy-sweater',
+  'shirt-and-skirt',
+  'sleeveless-dress',
+  'sun-dress',
+  'pleated-dress',
+  'overalls-skirt',
+  'tunic-kurta',
 ];
 
 export const EARRING_OPTIONS: EarringStyleId[] = [
@@ -138,6 +159,8 @@ export const EARRING_OPTIONS: EarringStyleId[] = [
   'gold-studs',
   'silver-hoops',
   'gem-drops',
+  'star-studs',
+  'double-rings',
 ];
 
 export const HEADWEAR_OPTIONS: HeadwearStyleId[] = [
@@ -148,15 +171,111 @@ export const HEADWEAR_OPTIONS: HeadwearStyleId[] = [
   'crown',
 ];
 
-const RANDOM_NAMES: Record<TriiGender, string[]> = {
-  Female: ['Nusrat', 'Sora', 'Elena', 'Amina', 'Priya', 'Chloe', 'Mina', 'Yuna'],
-  Male: ['Rafi', 'Kenji', 'Mateo', 'Tariq', 'Liam', 'Arjun', 'Noah', 'Soren'],
-  'Non-Binary': ['Alex', 'River', 'Sky', 'Léo', 'Sage', 'Kai', 'Rowan', 'Quinn'],
+export type InfiniteNameStyle = 'all' | 'cozy' | 'global' | 'cosmic' | 'royal' | 'arcade';
+
+const NAME_SYLLABLES_START: Record<Exclude<InfiniteNameStyle, 'all'>, string[]> = {
+  cozy: ['Mi', 'Lu', 'Mo', 'Pi', 'No', 'Su', 'Ha', 'Ko', 'Chai', 'Bi', 'Yu', 'Po', 'Ta', 'Nu'],
+  global: ['Nus', 'Tan', 'Aar', 'Zoy', 'Ken', 'Mat', 'Pri', 'Tari', 'Sor', 'Amir', 'Far', 'Raf', 'Lay', 'Yus'],
+  cosmic: ['As', 'Lu', 'Zeph', 'Or', 'Ly', 'Cel', 'Neb', 'Sol', 'Vex', 'Qua', 'Io', 'Kyr', 'Vega', 'Alt'],
+  royal: ['Val', 'Ser', 'Aur', 'Cas', 'Theo', 'Ev', 'Cor', 'Jul', 'Max', 'Oct', 'Bel', 'Reg', 'Al', 'Isa'],
+  arcade: ['Pix', 'Bit', 'Dash', 'Neo', 'Jet', 'Zed', 'Kip', 'Rex', 'Ace', 'Flip', 'Byte', 'Zap', 'Spark', 'Bop'],
 };
+
+const NAME_SYLLABLES_MID = [
+  '',
+  '',
+  'ra',
+  'li',
+  'na',
+  'ko',
+  'mi',
+  've',
+  'ri',
+  'ta',
+  'zo',
+  'ka',
+  'sy',
+  'lo',
+  'en',
+  'ha',
+  'vir',
+];
+
+const NAME_SYLLABLES_END: Record<Exclude<InfiniteNameStyle, 'all'>, string[]> = {
+  cozy: ['chi', 'mo', 'ka', 'ri', 'ya', 'po', 'mi', 'chan', 'belle', 'lee', 'na', 'bu', 'tu', 'pie'],
+  global: ['rat', 'vir', 'ia', 'ji', 'eo', 'ya', 'iq', 'an', 'a', 'o', 'iel', 'im', 'in', 'za'],
+  cosmic: ['ia', 'ion', 'aris', 'yn', 'os', 'ora', 'ix', 'on', 'ael', 'ova', 'is', 'ara', 'ux', 'en'],
+  royal: ['ia', 'ius', 'mont', 'elle', 'ric', 'anne', 'ford', 'win', 'line', 'dor', 'ett', 'ina', 'ard', 'rose'],
+  arcade: ['ix', 'bot', 'pop', 'zy', 'run', 'ox', 'bit', 'ster', 'ko', 'max', 'joy', 'fly', 'gem', 'ex'],
+};
+
+const ALL_NAME_STYLES: Exclude<InfiniteNameStyle, 'all'>[] = [
+  'cozy',
+  'global',
+  'cosmic',
+  'royal',
+  'arcade',
+];
+
+export function generateInfiniteName(
+  seed = Date.now(),
+  style: InfiniteNameStyle = 'all'
+): string {
+  const rng = createMulberry32(seed);
+  const chosenStyle = style === 'all' ? pick(ALL_NAME_STYLES, rng) : style;
+  const s1 = pick(NAME_SYLLABLES_START[chosenStyle], rng);
+  const s2 = pick(NAME_SYLLABLES_MID, rng);
+  const s3 = pick(NAME_SYLLABLES_END[chosenStyle], rng);
+  const raw = `${s1}${s2}${s3}`.replace(/([a-z])\1\1+/gi, '$1$1');
+  const title = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  if (rng() > 0.86) {
+    const numSuffix = Math.floor(rng() * 89) + 10;
+    return `${title}-${numSuffix}`;
+  }
+  return title.slice(0, 20);
+}
 
 export function clampNumber(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
+}
+
+export function clampBoneRig(rig: Partial<TriiBoneRig> | undefined): TriiBoneRig {
+  const r = rig ?? {};
+  return {
+    name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 28) : DEFAULT_RIG.name,
+    hipY: clampNumber(r.hipY ?? 0, -26, 20),
+    spineTilt: clampNumber(r.spineTilt ?? 0, -25, 25),
+    headTilt: clampNumber(r.headTilt ?? 0, -30, 30),
+    leftUpperArm: clampNumber(r.leftUpperArm ?? 0, -160, 160),
+    leftForearm: clampNumber(r.leftForearm ?? 0, -120, 120),
+    rightUpperArm: clampNumber(r.rightUpperArm ?? 0, -160, 160),
+    rightForearm: clampNumber(r.rightForearm ?? 0, -120, 120),
+    leftThigh: clampNumber(r.leftThigh ?? 0, -60, 45),
+    leftShin: clampNumber(r.leftShin ?? 0, -45, 70),
+    rightThigh: clampNumber(r.rightThigh ?? 0, -45, 60),
+    rightShin: clampNumber(r.rightShin ?? 0, -70, 45),
+  };
+}
+
+export function normalizeAngleDelta(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  let d = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (d === -180) d = 180;
+  return d;
+}
+
+export function applyBoneDragDelta(
+  rig: TriiBoneRig,
+  bone: TriiBoneKey,
+  startValue: number,
+  delta: number
+): TriiBoneRig {
+  const nextVal = Math.round(startValue + delta);
+  return clampBoneRig({
+    ...rig,
+    [bone]: nextVal,
+  });
 }
 
 export function createMulberry32(seed: number): () => number {
@@ -179,7 +298,7 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
   const rng = createMulberry32(seed);
   const genders: TriiGender[] = ['Female', 'Male', 'Non-Binary'];
   const gender = pick(genders, rng);
-  const name = pick(RANDOM_NAMES[gender], rng);
+  const name = generateInfiniteName(seed ^ 0x9e3779b9, 'all');
   const regionCodes = Object.keys(TRII_REGIONS) as TriiRegionCode[];
   const regionCode = pick(regionCodes, rng);
   const region = TRII_REGIONS[regionCode];
@@ -189,6 +308,7 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
   const favSwatch = pick(FAVORITE_COLORS, rng);
   const glassesSwatch = pick(GLASSES_COLORS, rng);
   const mouthSwatch = pick(MOUTH_COLORS, rng);
+  const earringSwatch = pick(EARRING_COLORS, rng);
 
   const allowFacialHair = gender !== 'Female' && rng() > 0.55;
 
@@ -209,6 +329,7 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     frecklesEnabled: rng() > 0.72,
     beautyMarkEnabled: rng() > 0.75,
     dimplesEnabled: rng() > 0.7,
+    facePaintDataUrl: null,
 
     hairStyle: pick(HAIR_STYLE_OPTIONS, rng),
     hairColor: hairSwatch.hex,
@@ -241,6 +362,12 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     mouthWidth: Number((0.92 + rng() * 0.18).toFixed(2)),
     mouthY: Math.round((rng() - 0.5) * 8),
 
+    earStyle: pick(EAR_STYLE_OPTIONS, rng),
+    earScale: Number((0.92 + rng() * 0.18).toFixed(2)),
+    earY: Math.round((rng() - 0.5) * 6),
+    earrings: rng() > 0.55 ? pick(EARRING_OPTIONS.slice(1), rng) : 'none',
+    earringsColor: earringSwatch.hex,
+
     facialHairStyle: allowFacialHair ? pick(FACIAL_HAIR_OPTIONS.slice(1), rng) : 'none',
     facialHairColor: hairSwatch.hex,
     facialHairScale: 1.0,
@@ -250,7 +377,6 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     glassesColor: glassesSwatch.hex,
     glassesScale: 1.0,
     glassesY: 0,
-    earrings: rng() > 0.6 ? pick(EARRING_OPTIONS.slice(1), rng) : 'none',
 
     outfitStyle: pick(OUTFIT_OPTIONS, rng),
     favoriteColorId: favSwatch.id,
@@ -258,6 +384,15 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     bodyBuild: Number((0.92 + rng() * 0.16).toFixed(2)),
     headScale: Number((0.95 + rng() * 0.1).toFixed(2)),
     showShirtFlag: rng() > 0.35,
+
+    voice: {
+      pitch: Number((gender === 'Male' ? 0.8 + rng() * 0.25 : 1.05 + rng() * 0.35).toFixed(2)),
+      speed: Number((0.9 + rng() * 0.25).toFixed(2)),
+      warmth: Number((0.88 + rng() * 0.26).toFixed(2)),
+      vibrato: Number((0.15 + rng() * 0.45).toFixed(2)),
+    },
+    rig: { ...DEFAULT_RIG },
+    friendIds: [],
   };
 }
 
@@ -324,7 +459,45 @@ export function removeFromPlazaRoster(
   roster: TriiCharacter[],
   id: string
 ): TriiCharacter[] {
-  return roster.filter((item) => item.id !== id);
+  return roster
+    .filter((item) => item.id !== id)
+    .map((item) =>
+      item.friendIds?.includes(id)
+        ? { ...item, friendIds: item.friendIds.filter((fid) => fid !== id) }
+        : item
+    );
+}
+
+export function areMiiFriends(a: TriiCharacter, bId: string): boolean {
+  return Array.isArray(a.friendIds) && a.friendIds.includes(bId);
+}
+
+export function linkMiiFriends(
+  roster: TriiCharacter[],
+  idA: string,
+  idB: string
+): { roster: TriiCharacter[]; newlyFriended: boolean } {
+  if (!idA || !idB || idA === idB) {
+    return { roster, newlyFriended: false };
+  }
+  const miiA = roster.find((m) => m.id === idA);
+  const miiB = roster.find((m) => m.id === idB);
+  if (!miiA || !miiB) {
+    return { roster, newlyFriended: false };
+  }
+  const already = areMiiFriends(miiA, idB) && areMiiFriends(miiB, idA);
+  const nextRoster = roster.map((m) => {
+    if (m.id === idA) {
+      const ids = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return ids.includes(idB) ? m : { ...m, friendIds: [...ids, idB] };
+    }
+    if (m.id === idB) {
+      const ids = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return ids.includes(idA) ? m : { ...m, friendIds: [...ids, idA] };
+    }
+    return m;
+  });
+  return { roster: nextRoster, newlyFriended: !already };
 }
 
 export function getSkinShade(hex: string): string {
@@ -362,6 +535,7 @@ export function deserializeTrii(raw: string): TriiCharacter | null {
     return {
       ...DEFAULT_NUSRAT,
       ...parsed,
+      facePaintDataUrl: typeof parsed.facePaintDataUrl === 'string' ? parsed.facePaintDataUrl : null,
       faceWidth: clampNumber(parsed.faceWidth ?? DEFAULT_NUSRAT.faceWidth, 0.85, 1.15),
       faceJaw: clampNumber(parsed.faceJaw ?? DEFAULT_NUSRAT.faceJaw, 0.85, 1.15),
       hairScale: clampNumber(parsed.hairScale ?? DEFAULT_NUSRAT.hairScale, 0.9, 1.15),
@@ -379,6 +553,9 @@ export function deserializeTrii(raw: string): TriiCharacter | null {
       mouthScale: clampNumber(parsed.mouthScale ?? DEFAULT_NUSRAT.mouthScale, 0.75, 1.35),
       mouthWidth: clampNumber(parsed.mouthWidth ?? DEFAULT_NUSRAT.mouthWidth, 0.8, 1.25),
       mouthY: clampNumber(parsed.mouthY ?? DEFAULT_NUSRAT.mouthY, -10, 12),
+      earScale: clampNumber(parsed.earScale ?? DEFAULT_NUSRAT.earScale, 0.75, 1.35),
+      earY: clampNumber(parsed.earY ?? DEFAULT_NUSRAT.earY, -10, 10),
+      earringsColor: typeof parsed.earringsColor === 'string' ? parsed.earringsColor : DEFAULT_NUSRAT.earringsColor,
       facialHairScale: clampNumber(parsed.facialHairScale ?? DEFAULT_NUSRAT.facialHairScale, 0.8, 1.25),
       facialHairY: clampNumber(parsed.facialHairY ?? DEFAULT_NUSRAT.facialHairY, -8, 10),
       glassesScale: clampNumber(parsed.glassesScale ?? DEFAULT_NUSRAT.glassesScale, 0.85, 1.2),
@@ -386,6 +563,16 @@ export function deserializeTrii(raw: string): TriiCharacter | null {
       bodyHeight: clampNumber(parsed.bodyHeight ?? DEFAULT_NUSRAT.bodyHeight, 0.85, 1.18),
       bodyBuild: clampNumber(parsed.bodyBuild ?? DEFAULT_NUSRAT.bodyBuild, 0.82, 1.22),
       headScale: clampNumber(parsed.headScale ?? DEFAULT_NUSRAT.headScale, 0.88, 1.12),
+      voice: {
+        pitch: clampNumber(parsed.voice?.pitch ?? DEFAULT_VOICE.pitch, 0.65, 1.65),
+        speed: clampNumber(parsed.voice?.speed ?? DEFAULT_VOICE.speed, 0.7, 1.5),
+        warmth: clampNumber(parsed.voice?.warmth ?? DEFAULT_VOICE.warmth, 0.75, 1.3),
+        vibrato: clampNumber(parsed.voice?.vibrato ?? DEFAULT_VOICE.vibrato, 0, 1),
+      },
+      rig: clampBoneRig(parsed.rig),
+      friendIds: Array.isArray(parsed.friendIds)
+        ? parsed.friendIds.filter((fid): fid is string => typeof fid === 'string' && fid !== parsed.id)
+        : [],
     };
   } catch {
     return null;
@@ -595,6 +782,39 @@ export function getCategorySliders(
           rightIcon: 'wide',
         },
       ];
+    case 'ear':
+      return [
+        {
+          id: 'earScale',
+          label: 'Ear Size',
+          min: 0.75,
+          max: 1.35,
+          step: 0.02,
+          value: character.earScale,
+          leftIcon: 'small-dot',
+          rightIcon: 'large-dot',
+        },
+        {
+          id: 'earY',
+          label: 'Ear Height',
+          min: -10,
+          max: 10,
+          step: 1,
+          value: character.earY,
+          leftIcon: 'vertical',
+          rightIcon: 'vertical-wide',
+        },
+        {
+          id: 'faceWidth',
+          label: 'Head Width',
+          min: 0.85,
+          max: 1.15,
+          step: 0.01,
+          value: character.faceWidth,
+          leftIcon: 'narrow',
+          rightIcon: 'wide',
+        },
+      ];
     case 'facialHair':
       return [
         {
@@ -661,7 +881,9 @@ export function getCategorySliders(
           rightIcon: 'wide',
         },
       ];
+    case 'facePaint':
     case 'body':
+    case 'rigging':
     case 'favoriteColor':
     case 'profile':
       return [

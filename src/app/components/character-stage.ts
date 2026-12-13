@@ -23,24 +23,24 @@ import { TriiAvatar } from './trii-avatar';
       class="relative flex flex-col items-center justify-between h-full min-h-[460px] select-none"
     >
       <!-- Top Floating Stage Controls -->
-      <div class="flex items-center justify-center gap-2 z-10">
+      <div class="flex flex-wrap items-center justify-center gap-1.5 z-10">
         <button
           type="button"
           (click)="store.toggleZoom()"
           [attr.aria-pressed]="store.zoomMode() === 'portrait'"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/85 backdrop-blur-xs text-xs font-semibold text-slate-700 border border-slate-200/80 shadow-xs hover:bg-white transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 backdrop-blur-xs text-xs font-semibold text-slate-700 border border-slate-200/80 shadow-xs hover:bg-white transition-all cursor-pointer whitespace-nowrap shrink-0"
         >
           <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">
             {{ store.zoomMode() === 'portrait' ? 'zoom_out' : 'zoom_in' }}
           </mat-icon>
-          <span>{{ store.zoomMode() === 'portrait' ? 'Full Body' : 'Face Close-Up' }}</span>
+          <span>{{ store.zoomMode() === 'portrait' ? 'Full Body' : 'Face Zoom' }}</span>
         </button>
 
         <button
           type="button"
           (click)="store.toggleEyeTracking()"
           [attr.aria-pressed]="store.eyeTrackingEnabled()"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
           [class.bg-sky-50]="store.eyeTrackingEnabled()"
           [class.text-sky-800]="store.eyeTrackingEnabled()"
           [class.border-sky-300]="store.eyeTrackingEnabled()"
@@ -50,6 +50,40 @@ import { TriiAvatar } from './trii-avatar';
         >
           <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">visibility</mat-icon>
           <span>Eye Track</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="store.toggleSkeleton()"
+          [attr.aria-pressed]="store.showSkeleton()"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          [class.bg-amber-50]="store.showSkeleton()"
+          [class.text-amber-800]="store.showSkeleton()"
+          [class.border-amber-300]="store.showSkeleton()"
+          [class.bg-white/85]="!store.showSkeleton()"
+          [class.text-slate-600]="!store.showSkeleton()"
+          [class.border-slate-200/80]="!store.showSkeleton()"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">accessibility_new</mat-icon>
+          <span>Bones</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="store.speakCurrentGreeting()"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 text-xs font-semibold text-slate-700 border border-slate-200/80 shadow-xs hover:bg-emerald-50 hover:text-emerald-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">record_voice_over</mat-icon>
+          <span>Speak</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="store.openBooth()"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">photo_camera</mat-icon>
+          <span>Booth</span>
         </button>
 
         @if (store.dragYaw() !== 0) {
@@ -89,7 +123,6 @@ import { TriiAvatar } from './trii-avatar';
         class="relative flex-1 w-full flex items-center justify-center cursor-grab active:cursor-grabbing overflow-hidden py-2"
         data-testid="character-stage"
       >
-        <!-- Subtle Radial Spotlight behind Character -->
         <div
           class="pointer-events-none absolute inset-0 flex items-center justify-center"
           aria-hidden="true"
@@ -100,7 +133,6 @@ import { TriiAvatar } from './trii-avatar';
           ></div>
         </div>
 
-        <!-- Zoom & 2.5D Rotation Container -->
         <div
           class="relative w-[270px] sm:w-[300px] h-[385px] sm:h-[420px] transition-transform duration-300 ease-out"
           [style.transform]="stageTransform()"
@@ -111,14 +143,14 @@ import { TriiAvatar } from './trii-avatar';
             [expression]="store.expressionOverride()"
             [cursorLook]="store.cursorLook()"
             [dragYaw]="store.dragYaw()"
+            [showSkeleton]="store.showSkeleton()"
             svgId="main-trii-avatar-svg"
           />
         </div>
       </div>
 
-      <!-- Bottom Interactive Toybox Bar (Reactions + Expressions) -->
-      <div class="w-full max-w-md flex flex-col items-center gap-2 z-10 pb-1">
-        <!-- Quick Reactions -->
+      <!-- Bottom Interactive Toybox Bar -->
+      <div class="w-full max-w-lg flex flex-col items-center gap-2 z-10 pb-1">
         <div class="flex flex-wrap items-center justify-center gap-1.5">
           @for (item of reactionButtons; track item.id) {
             <button
@@ -150,7 +182,7 @@ import { TriiAvatar } from './trii-avatar';
             <button
               type="button"
               (click)="store.setExpression(exp.id)"
-              class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              class="px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               [class.bg-slate-900]="store.expressionOverride() === exp.id"
               [class.text-white]="store.expressionOverride() === exp.id"
               [class.text-slate-600]="store.expressionOverride() !== exp.id"
@@ -162,7 +194,7 @@ import { TriiAvatar } from './trii-avatar';
         </div>
 
         <p class="text-[11px] text-slate-400 font-medium text-center">
-          Click character to poke · Drag left/right to tilt
+          Click character to talk · Drag left/right to rotate 2.5D
         </p>
       </div>
     </section>
@@ -187,12 +219,13 @@ export class CharacterStage {
 
   protected readonly expressionOptions: { id: TriiExpression; label: string }[] = [
     { id: 'auto', label: 'Auto' },
-    { id: 'happy', label: 'Smile' },
-    { id: 'laugh', label: 'Laugh' },
+    { id: 'happy', label: 'Happy' },
+    { id: 'anger', label: 'Anger' },
+    { id: 'sorrow', label: 'Sorrow' },
+    { id: 'surprised', label: 'Surprised' },
+    { id: 'sleepy', label: 'Sleepy' },
+    { id: 'faceless', label: 'Faceless' },
     { id: 'wink', label: 'Wink' },
-    { id: 'cool', label: 'Cool' },
-    { id: 'surprised', label: 'Whoa' },
-    { id: 'shy', label: 'Shy' },
   ];
 
   protected readonly auraHex = computed(
@@ -241,7 +274,6 @@ export class CharacterStage {
     if (!this.isDragging) return;
     this.isDragging = false;
     if (!this.didMove()) {
-      // Quick click pokes the character!
       this.store.triggerReaction('poke');
     } else if (Math.abs(event.clientX - this.dragStartX) > 10 && Math.abs(this.store.dragYaw()) < 6) {
       this.store.setDragYaw(0);

@@ -2,8 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { CategoryNav } from './components/category-nav';
 import { CharacterStage } from './components/character-stage';
 import { FeatureInspector } from './components/feature-inspector';
+import { GeminiBooth } from './components/gemini-booth';
 import { PlazaModal } from './components/plaza-modal';
+import { SettingsModal } from './components/settings-modal';
 import { StudioHeader } from './components/studio-header';
+import { TriiCursor } from './components/trii-cursor';
 import { exportTriiCardPng } from './core/trii-export';
 import { TriiAudio } from './services/trii-audio';
 import { TriiStore } from './services/trii-store';
@@ -16,6 +19,9 @@ import { TriiStore } from './services/trii-store';
     CharacterStage,
     FeatureInspector,
     PlazaModal,
+    GeminiBooth,
+    SettingsModal,
+    TriiCursor,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -39,10 +45,25 @@ export class App {
   }
 
   protected onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && this.store.plazaOpen()) {
-      this.store.closePlaza();
-      return;
+    if (event.key === 'Escape') {
+      if (this.store.boothOpen()) {
+        this.store.closeBooth();
+        return;
+      }
+      if (this.store.settingsOpen()) {
+        this.store.closeSettings();
+        return;
+      }
+      if (this.store.plazaOpen()) {
+        if (this.store.showCreateChooser()) {
+          this.store.closeCreateChooser();
+        } else if (this.store.plazaRoster().length > 0) {
+          this.store.closePlaza();
+        }
+        return;
+      }
     }
+
     const isMod = event.metaKey || event.ctrlKey;
     if (!isMod) return;
     const tag = (event.target as HTMLElement | null)?.tagName;

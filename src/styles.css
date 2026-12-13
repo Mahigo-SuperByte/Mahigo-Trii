@@ -18,6 +18,18 @@
   }
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .trii-modern-cursor,
+  .trii-modern-cursor * {
+    cursor: none !important;
+  }
+}
+
+html.trii-cursor-active,
+html.trii-cursor-active * {
+  cursor: none !important;
+}
+
 /* Studio Halftone Dot Accent */
 .studio-halftone {
   background-image: radial-gradient(rgba(148, 163, 184, 0.34) 2.5px, transparent 2.5px);
@@ -107,6 +119,15 @@ input[type='range'].trii-slider::-moz-range-thumb {
   }
 }
 
+@keyframes trii-plaza-walk {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
 @keyframes trii-poke {
   0% {
     transform: scale(1, 1);
@@ -172,6 +193,10 @@ input[type='range'].trii-slider::-moz-range-thumb {
   animation: trii-dance 0.85s ease-in-out infinite;
 }
 
+.anim-plaza-walk {
+  animation: trii-plaza-walk 0.45s ease-in-out infinite;
+}
+
 .anim-poke {
   animation: trii-poke 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -193,6 +218,7 @@ input[type='range'].trii-slider::-moz-range-thumb {
   .anim-breathe,
   .anim-jump,
   .anim-dance,
+  .anim-plaza-walk,
   .anim-poke,
   .anim-spin,
   .anim-wave-arm {

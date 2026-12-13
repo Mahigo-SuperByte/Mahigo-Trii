@@ -5,9 +5,12 @@ export type TriiCategoryId =
   | 'eyes'
   | 'nose'
   | 'mouth'
+  | 'ear'
   | 'facialHair'
   | 'glasses'
+  | 'facePaint'
   | 'body'
+  | 'rigging'
   | 'favoriteColor'
   | 'profile';
 
@@ -79,6 +82,14 @@ export type MouthStyleId =
   | 'calm-line'
   | 'cheerful-tooth';
 
+export type EarStyleId =
+  | 'classic-round'
+  | 'pointed-elf'
+  | 'compact-tuck'
+  | 'wide-cup'
+  | 'heart-lobe'
+  | 'small-flat';
+
 export type FacialHairStyleId =
   | 'none'
   | 'neat-mustache'
@@ -105,9 +116,22 @@ export type OutfitStyleId =
   | 'varsity-jacket'
   | 'classic-tee'
   | 'formal-blazer'
-  | 'cozy-sweater';
+  | 'cozy-sweater'
+  | 'shirt-and-skirt'
+  | 'sleeveless-dress'
+  | 'sun-dress'
+  | 'pleated-dress'
+  | 'overalls-skirt'
+  | 'tunic-kurta';
 
-export type EarringStyleId = 'none' | 'gold-studs' | 'silver-hoops' | 'gem-drops';
+export type EarringStyleId =
+  | 'none'
+  | 'gold-studs'
+  | 'silver-hoops'
+  | 'gem-drops'
+  | 'star-studs'
+  | 'double-rings';
+
 export type HeadwearStyleId = 'none' | 'sport-cap' | 'beanie' | 'headband' | 'crown';
 
 export type TriiGender = 'Female' | 'Male' | 'Non-Binary';
@@ -117,11 +141,16 @@ export type TriiReaction = 'wave' | 'jump' | 'dance' | 'spin' | 'poke' | 'wink';
 export type TriiExpression =
   | 'auto'
   | 'happy'
+  | 'anger'
+  | 'sorrow'
+  | 'surprised'
+  | 'sleepy'
+  | 'faceless'
   | 'laugh'
   | 'wink'
   | 'cool'
-  | 'surprised'
-  | 'shy';
+  | 'shy'
+  | 'talking';
 
 export type TriiRegionCode =
   | 'BD'
@@ -153,6 +182,39 @@ export interface TriiColorSwatch {
   trimHex?: string;
 }
 
+export interface TriiVoiceSettings {
+  pitch: number; // 0.65 .. 1.65 (1.0 default)
+  speed: number; // 0.7 .. 1.5
+  warmth: number; // 0.75 .. 1.3
+  vibrato: number; // 0 .. 1
+}
+
+export interface TriiBoneRig {
+  name: string;
+  hipY: number; // -26 .. 20
+  spineTilt: number; // -25 .. 25
+  headTilt: number; // -30 .. 30
+  leftUpperArm: number; // -160 .. 160
+  leftForearm: number; // -120 .. 120
+  rightUpperArm: number; // -160 .. 160
+  rightForearm: number; // -120 .. 120
+  leftThigh: number; // -60 .. 45
+  leftShin: number; // -45 .. 70
+  rightThigh: number; // -45 .. 60
+  rightShin: number; // -70 .. 45
+}
+
+export type TriiBoneKey = Exclude<keyof TriiBoneRig, 'name'>;
+
+export type OstTrackId = 'off' | 'fable-breeze' | 'plaza-waltz' | 'studio-groove';
+
+export type BoothBackdropId =
+  | 'studio-light'
+  | 'sunset-coral'
+  | 'mint-meadow'
+  | 'starry-night'
+  | 'arcade-sky';
+
 export interface TriiCharacter {
   id: string;
   name: string;
@@ -170,6 +232,7 @@ export interface TriiCharacter {
   frecklesEnabled: boolean;
   beautyMarkEnabled: boolean;
   dimplesEnabled: boolean;
+  facePaintDataUrl: string | null;
 
   // Hair
   hairStyle: HairStyleId;
@@ -207,18 +270,24 @@ export interface TriiCharacter {
   mouthWidth: number; // 0.8 .. 1.25
   mouthY: number; // -10 .. 12
 
+  // Ears & Earrings
+  earStyle: EarStyleId;
+  earScale: number; // 0.75 .. 1.35
+  earY: number; // -10 .. 10
+  earrings: EarringStyleId;
+  earringsColor: string;
+
   // Facial Hair
   facialHairStyle: FacialHairStyleId;
   facialHairColor: string;
   facialHairScale: number; // 0.8 .. 1.25
   facialHairY: number; // -8 .. 10
 
-  // Glasses & Accessories
+  // Glasses
   glassesStyle: GlassesStyleId;
   glassesColor: string;
   glassesScale: number; // 0.85 .. 1.2
   glassesY: number; // -10 .. 10
-  earrings: EarringStyleId;
 
   // Body & Outfit
   outfitStyle: OutfitStyleId;
@@ -227,6 +296,11 @@ export interface TriiCharacter {
   bodyBuild: number; // 0.82 .. 1.22
   headScale: number; // 0.88 .. 1.12
   showShirtFlag: boolean;
+
+  // Voice, Rig & Plaza Friends
+  voice: TriiVoiceSettings;
+  rig: TriiBoneRig;
+  friendIds?: string[];
 }
 
 export interface TriiSliderSpec {

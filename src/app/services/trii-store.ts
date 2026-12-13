@@ -1,28 +1,46 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
+  decodeCarryTriiBinary,
+  decodeTriiRigFile,
+  encodeCarryTriiBinary,
+  encodeTriiRigFile,
+  generateMiiInstructionsText,
+} from '../core/trii-binary';
+import { idbDeleteMii, idbLoadAllMiis, idbSaveMii } from '../core/trii-idb';
+import {
+  InfiniteNameStyle,
+  clampBoneRig,
   createHistoryState,
   createRandomTrii,
-  deserializeTrii,
+  generateInfiniteName,
   getReactionGreeting,
+  linkMiiFriends,
   pushHistory,
   redoHistory,
   removeFromPlazaRoster,
   undoHistory,
   upsertPlazaRoster,
 } from '../core/trii-logic';
-import { DEFAULT_NUSRAT, STARTER_PLAZA_TRIIS, TRII_REGIONS } from '../core/trii-presets';
 import {
+  DEFAULT_NUSRAT,
+  DEFAULT_RIG,
+  DEFAULT_TANVIR,
+  TRII_REGIONS,
+} from '../core/trii-presets';
+import {
+  OstTrackId,
+  TriiBoneKey,
+  TriiBoneRig,
   TriiCategoryId,
   TriiCharacter,
   TriiExpression,
   TriiHistoryState,
   TriiReaction,
   TriiRegionCode,
+  TriiVoiceSettings,
 } from '../core/trii-types';
 import { TriiAudio } from './trii-audio';
-
-const STORAGE_ROSTER_KEY = 'geminii_trii_plaza_v1';
-const STORAGE_ACTIVE_KEY = 'geminii_trii_active_v1';
+import { ControllerButtonId, TriiGamepad } from './trii-gamepad';
 
 const FACE_ZOOM_CATEGORIES = new Set<TriiCategoryId>([
   'faceShape',
@@ -31,16 +49,51 @@ const FACE_ZOOM_CATEGORIES = new Set<TriiCategoryId>([
   'eyes',
   'nose',
   'mouth',
+  'ear',
   'facialHair',
   'glasses',
+  'facePaint',
 ]);
+
+const CATEGORY_ORDER: TriiCategoryId[] = [
+  'faceShape',
+  'hair',
+  'eyebrows',
+  'eyes',
+  'nose',
+  'mouth',
+  'ear',
+  'facialHair',
+  'glasses',
+  'facePaint',
+  'body',
+  'rigging',
+  'favoriteColor',
+  'profile',
+];
+
+const EXPRESSION_CYCLE: TriiExpression[] = [
+  'auto',
+  'happy',
+  'anger',
+  'sorrow',
+  'surprised',
+  'sleepy',
+  'faceless',
+  'laugh',
+  'wink',
+  'cool',
+  'shy',
+  'talking',
+];
 
 @Injectable({ providedIn: 'root' })
 export class TriiStore {
   private readonly audio = inject(TriiAudio);
+  private readonly gamepad = inject(TriiGamepad);
 
   private readonly historyState = signal<TriiHistoryState>(
-    createHistoryState(this.loadInitialCharacter())
+    createHistoryState({ ...DEFAULT_NUSRAT })
   );
 
   readonly character = computed(() => this.historyState().present);
@@ -54,77 +107,104 @@ export class TriiStore {
   readonly activeReaction = signal<TriiReaction | null>(null);
   readonly expressionOverride = signal<TriiExpression>('auto');
   readonly speechBubble = signal<string | null>(null);
+  readonly isSpeaking = signal<boolean>(false);
+  readonly speakingMouthOpen = signal<boolean>(false);
 
   readonly cursorLook = signal<{ x: number; y: number }>({ x: 0, y: 0 });
   readonly eyeTrackingEnabled = signal<boolean>(true);
   readonly dragYaw = signal<number>(0);
 
   readonly soundEnabled = signal<boolean>(true);
-  readonly plazaOpen = signal<boolean>(false);
+  readonly ostTrack = signal<OstTrackId>('off');
+  readonly ostVolume = signal<number>(0.28);
+
+  readonly cursorEnabled = signal<boolean>(true);
+  readonly cursorTrailsEnabled = signal<boolean>(true);
+
+  readonly showSkeleton = signal<boolean>(false);
+  readonly selectedBone = signal<TriiBoneKey | null>(null);
+  readonly customRigs = signal<TriiBoneRig[]>([]);
+
+  readonly plazaOpen = signal<boolean>(this.resolveInitialPlazaOpen());
+  readonly showCreateChooser = signal<boolean>(false);
   readonly plazaPartyMode = signal<boolean>(false);
+  readonly plazaHydrated = signal<boolean>(false);
+
+  readonly boothOpen = signal<boolean>(false);
+  readonly settingsOpen = signal<boolean>(false);
   readonly statusBanner = signal<string | null>(null);
 
-  readonly plazaRoster = signal<TriiCharacter[]>(this.loadInitialRoster());
+  // Empty on startup — hydrated from IndexedDB on client!
+  readonly plazaRoster = signal<TriiCharacter[]>([]);
 
   private reactionTimer: ReturnType<typeof setTimeout> | null = null;
   private speechTimer: ReturnType<typeof setTimeout> | null = null;
+  private talkInterval: ReturnType<typeof setInterval> | null = null;
+  private talkStopTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private loadInitialCharacter(): TriiCharacter {
-    if (typeof window === 'undefined') return { ...DEFAULT_NUSRAT };
-    try {
-      const saved = window.localStorage.getItem(STORAGE_ACTIVE_KEY);
-      if (saved) {
-        const parsed = deserializeTrii(saved);
-        if (parsed) return parsed;
-      }
-    } catch {
-      // ignore storage failures
-    }
-    return { ...DEFAULT_NUSRAT };
-  }
-
-  private loadInitialRoster(): TriiCharacter[] {
-    if (typeof window === 'undefined') return [...STARTER_PLAZA_TRIIS];
-    try {
-      const raw = window.localStorage.getItem(STORAGE_ROSTER_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const valid = parsed
-            .map((item) => deserializeTrii(JSON.stringify(item)))
-            .filter((item): item is TriiCharacter => item !== null);
-          if (valid.length > 0) return valid;
-        }
-      }
-    } catch {
-      // ignore storage failures
-    }
-    return [...STARTER_PLAZA_TRIIS];
-  }
-
-  private persistActive(char: TriiCharacter): void {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(STORAGE_ACTIVE_KEY, JSON.stringify(char));
-    } catch {
-      // ignore
+  constructor() {
+    this.gamepad.registerActionListener((btn) => this.handleGamepadAction(btn));
+    if (typeof window !== 'undefined') {
+      void this.hydrateFromIndexedDb();
     }
   }
 
-  private persistRoster(roster: TriiCharacter[]): void {
-    if (typeof window === 'undefined') return;
+  private resolveInitialPlazaOpen(): boolean {
+    if (typeof window === 'undefined') return true;
     try {
-      window.localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(roster));
+      const params = new URLSearchParams(window.location.search);
+      return params.get('autostart') !== '1';
     } catch {
-      // ignore
+      return true;
     }
+  }
+
+  private async hydrateFromIndexedDb(): Promise<void> {
+    const savedMiis = await idbLoadAllMiis();
+    if (savedMiis.length > 0) {
+      this.plazaRoster.set(savedMiis);
+      this.historyState.set(createHistoryState({ ...savedMiis[0] }));
+    }
+    this.plazaHydrated.set(true);
+  }
+
+  openCreateChooser(): void {
+    this.showCreateChooser.set(true);
+    this.audio.playSelect(1.15);
+  }
+
+  closeCreateChooser(): void {
+    this.showCreateChooser.set(false);
+    this.audio.playSelect(0.95);
+  }
+
+  createStarterMii(choice: 'male' | 'female'): void {
+    const base = choice === 'male' ? DEFAULT_TANVIR : DEFAULT_NUSRAT;
+    const starter: TriiCharacter = {
+      ...base,
+      id: `trii-${Date.now().toString(36)}-${Math.floor(Math.random() * 999)}`,
+      voice: { ...base.voice },
+      rig: { ...base.rig },
+    };
+    this.historyState.set(createHistoryState(starter));
+    this.activeCategory.set('hair');
+    this.expressionOverride.set('auto');
+    this.dragYaw.set(0);
+    this.showCreateChooser.set(false);
+    this.plazaOpen.set(false);
+    this.audio.playChime();
+    this.triggerReaction('wave', getReactionGreeting(starter));
+    this.speakCurrentGreeting();
   }
 
   selectCategory(category: TriiCategoryId): void {
     this.activeCategory.set(category);
     this.audio.playSelect(1.06);
-    if (this.autoZoomEnabled()) {
+    if (category === 'rigging') {
+      this.showSkeleton.set(true);
+      this.zoomMode.set('full');
+    } else if (this.autoZoomEnabled()) {
       this.zoomMode.set(FACE_ZOOM_CATEGORIES.has(category) ? 'portrait' : 'full');
     }
   }
@@ -144,6 +224,12 @@ export class TriiStore {
     this.audio.playSelect(next ? 1.1 : 0.9);
   }
 
+  toggleSkeleton(): void {
+    const next = !this.showSkeleton();
+    this.showSkeleton.set(next);
+    this.audio.playSelect(next ? 1.18 : 0.94);
+  }
+
   toggleSound(): void {
     const next = !this.soundEnabled();
     this.soundEnabled.set(next);
@@ -151,6 +237,37 @@ export class TriiStore {
     if (next) {
       this.audio.playSelect(1.2);
     }
+  }
+
+  setOstTrack(track: OstTrackId): void {
+    this.ostTrack.set(track);
+    this.audio.setOstTrack(track);
+    if (track !== 'off') {
+      this.showBanner(`OST: ${track.replace('-', ' ')} — Claude Fable Style`);
+    }
+  }
+
+  cycleOstTrack(): void {
+    const order: OstTrackId[] = ['fable-breeze', 'plaza-waltz', 'studio-groove', 'off'];
+    const idx = order.indexOf(this.ostTrack());
+    const next = order[(idx + 1) % order.length];
+    this.setOstTrack(next);
+  }
+
+  setOstVolume(vol: number): void {
+    const clamped = Math.max(0, Math.min(1, vol));
+    this.ostVolume.set(clamped);
+    this.audio.setOstVolume(clamped);
+  }
+
+  toggleCursorEnabled(): void {
+    this.cursorEnabled.update((v) => !v);
+    this.audio.playSelect(1.05);
+  }
+
+  toggleCursorTrails(): void {
+    this.cursorTrailsEnabled.update((v) => !v);
+    this.audio.playSelect(1.05);
   }
 
   setCursorLook(x: number, y: number): void {
@@ -168,10 +285,76 @@ export class TriiStore {
       ...patch,
     };
     this.historyState.update((h) => pushHistory(h, next));
-    this.persistActive(next);
     if (withSound) {
       this.audio.playSelect(1.02);
     }
+  }
+
+  patchVoice(patch: Partial<TriiVoiceSettings>): void {
+    const cur = this.character();
+    this.patchCharacter(
+      {
+        voice: {
+          ...cur.voice,
+          ...patch,
+        },
+      },
+      false
+    );
+    this.audio.playTick();
+  }
+
+  selectBone(bone: TriiBoneKey | null): void {
+    this.selectedBone.set(bone);
+  }
+
+  patchRig(patch: Partial<TriiBoneRig>, withSound = false): void {
+    const cur = this.character();
+    const merged = clampBoneRig({ ...cur.rig, ...patch });
+    this.patchCharacter({ rig: merged }, withSound);
+    if (!withSound) {
+      this.audio.playTick();
+    }
+  }
+
+  previewRig(patch: Partial<TriiBoneRig>): void {
+    const cur = this.character();
+    const merged = clampBoneRig({ ...cur.rig, ...patch });
+    this.historyState.update((h) => ({
+      ...h,
+      present: { ...h.present, rig: merged },
+    }));
+  }
+
+  commitRigFromSnapshot(before: TriiCharacter): void {
+    const after = this.character();
+    if (JSON.stringify(before.rig) === JSON.stringify(after.rig)) {
+      return;
+    }
+    this.historyState.update((h) => ({
+      past: [...h.past.slice(-39), before],
+      present: after,
+      future: [],
+    }));
+    this.audio.playTick();
+  }
+
+  applyRigPreset(rig: TriiBoneRig): void {
+    this.patchCharacter({ rig: clampBoneRig(rig) }, true);
+    this.showBanner(`Applied pose "${rig.name}"`);
+  }
+
+  saveCustomRig(): void {
+    const currentRig = clampBoneRig(this.character().rig);
+    const label = currentRig.name || `Pose ${this.customRigs().length + 1}`;
+    const saved: TriiBoneRig = { ...currentRig, name: label };
+    this.customRigs.update((list) => [saved, ...list.filter((r) => r.name !== saved.name)]);
+    this.audio.playChime();
+    this.showBanner(`Saved pose "${saved.name}" to library`);
+  }
+
+  resetRig(): void {
+    this.applyRigPreset({ ...DEFAULT_RIG });
   }
 
   updateSlider(field: keyof TriiCharacter, value: number): void {
@@ -180,7 +363,6 @@ export class TriiStore {
       [field]: value,
     };
     this.historyState.update((h) => pushHistory(h, next));
-    this.persistActive(next);
     this.audio.playTick();
   }
 
@@ -196,32 +378,85 @@ export class TriiStore {
     });
   }
 
+  generateNewName(style: InfiniteNameStyle = 'all'): void {
+    const name = generateInfiniteName(
+      Date.now() ^ Math.floor(Math.random() * 0xffffff),
+      style
+    );
+    this.patchCharacter({ name });
+    this.speakText(name);
+  }
+
+  private startTalkLipSync(totalDurationMs: number, stepMs: number): void {
+    if (this.talkInterval) clearInterval(this.talkInterval);
+    if (this.talkStopTimer) clearTimeout(this.talkStopTimer);
+    if (totalDurationMs <= 0) {
+      this.isSpeaking.set(false);
+      this.speakingMouthOpen.set(false);
+      return;
+    }
+
+    this.isSpeaking.set(true);
+    this.speakingMouthOpen.set(true);
+
+    const halfStep = Math.max(65, Math.round(stepMs * 0.52));
+    this.talkInterval = setInterval(() => {
+      this.speakingMouthOpen.update((v) => !v);
+    }, halfStep);
+
+    this.talkStopTimer = setTimeout(() => {
+      if (this.talkInterval) {
+        clearInterval(this.talkInterval);
+        this.talkInterval = null;
+      }
+      this.isSpeaking.set(false);
+      this.speakingMouthOpen.set(false);
+    }, totalDurationMs);
+  }
+
+  speakText(
+    text: string,
+    voiceOverride?: TriiVoiceSettings,
+    animateStageMouth = true
+  ): { syllableCount: number; stepMs: number; totalDurationMs: number } {
+    const char = this.character();
+    const timing = this.audio.speakText(text || char.name, voiceOverride ?? char.voice);
+    if (animateStageMouth) {
+      this.startTalkLipSync(timing.totalDurationMs, timing.stepMs);
+    }
+    return timing;
+  }
+
+  speakCurrentGreeting(): void {
+    const char = this.character();
+    const line = getReactionGreeting(char);
+    this.triggerReaction('wave', line);
+    this.speakText(line, char.voice, true);
+  }
+
   undo(): void {
     if (!this.canUndo()) return;
     this.historyState.update((h) => undoHistory(h));
-    this.persistActive(this.character());
     this.audio.playSelect(0.85);
   }
 
   redo(): void {
     if (!this.canRedo()) return;
     this.historyState.update((h) => redoHistory(h));
-    this.persistActive(this.character());
     this.audio.playSelect(1.18);
   }
 
   randomize(): void {
     const next = createRandomTrii(Date.now() + Math.floor(Math.random() * 10000));
     this.historyState.update((h) => pushHistory(h, next));
-    this.persistActive(next);
     this.audio.playChime();
     this.triggerReaction('jump', `Ta-da! Meet ${next.name}!`);
+    this.speakText(`Meet ${next.name}!`, next.voice, true);
   }
 
   resetToNusrat(): void {
-    const next = { ...DEFAULT_NUSRAT };
+    const next = { ...DEFAULT_NUSRAT, voice: { ...DEFAULT_NUSRAT.voice }, rig: { ...DEFAULT_NUSRAT.rig } };
     this.historyState.update((h) => pushHistory(h, next));
-    this.persistActive(next);
     this.expressionOverride.set('auto');
     this.dragYaw.set(0);
     this.audio.playChime();
@@ -249,6 +484,9 @@ export class TriiStore {
     if (customLine || reaction === 'wave' || reaction === 'poke') {
       const line = customLine ?? getReactionGreeting(this.character());
       this.speechBubble.set(line);
+      if (reaction === 'poke' && !customLine) {
+        this.speakText(line, this.character().voice, true);
+      }
       this.speechTimer = setTimeout(() => {
         this.speechBubble.set(null);
       }, 3200);
@@ -273,9 +511,9 @@ export class TriiStore {
     const current = { ...this.character() };
     const updated = upsertPlazaRoster(this.plazaRoster(), current);
     this.plazaRoster.set(updated);
-    this.persistRoster(updated);
+    void idbSaveMii(current);
     this.audio.playChime();
-    this.showBanner(`Saved "${current.name}" to Trii Plaza`);
+    this.showBanner(`Saved "${current.name}" to IndexedDB Trii Plaza`);
   }
 
   saveAsNewToPlaza(): void {
@@ -284,27 +522,62 @@ export class TriiStore {
       id: `trii-${Date.now().toString(36)}`,
     };
     this.historyState.update((h) => pushHistory(h, current));
-    this.persistActive(current);
     const updated = upsertPlazaRoster(this.plazaRoster(), current);
     this.plazaRoster.set(updated);
-    this.persistRoster(updated);
+    void idbSaveMii(current);
     this.audio.playChime();
-    this.showBanner(`Added "${current.name}" as a new Trii`);
+    this.showBanner(`Added "${current.name}" to Trii Plaza`);
+  }
+
+  spawnVisitorToPlaza(): void {
+    const visitor = createRandomTrii(Date.now() + Math.floor(Math.random() * 99999));
+    const updated = upsertPlazaRoster(this.plazaRoster(), visitor);
+    this.plazaRoster.set(updated);
+    void idbSaveMii(visitor);
+    this.audio.playChime();
+    this.showBanner(`${visitor.name} arrived in Trii Plaza!`);
   }
 
   loadFromPlaza(char: TriiCharacter): void {
-    const copy = { ...char };
+    const copy = { ...char, voice: { ...char.voice }, rig: { ...char.rig } };
     this.historyState.update((h) => pushHistory(h, copy));
-    this.persistActive(copy);
     this.plazaOpen.set(false);
+    this.showCreateChooser.set(false);
     this.audio.playChime();
-    this.triggerReaction('wave', getReactionGreeting(copy));
+    const greeting = getReactionGreeting(copy);
+    this.triggerReaction('wave', greeting);
+    this.speakText(greeting, copy.voice, true);
+  }
+
+  makePlazaFriends(idA: string, idB: string): boolean {
+    const { roster, newlyFriended } = linkMiiFriends(this.plazaRoster(), idA, idB);
+    this.plazaRoster.set(roster);
+    const a = roster.find((m) => m.id === idA);
+    const b = roster.find((m) => m.id === idB);
+    if (a) void idbSaveMii(a);
+    if (b) void idbSaveMii(b);
+
+    const cur = this.character();
+    const updatedActive = roster.find((m) => m.id === cur.id);
+    if (updatedActive) {
+      this.historyState.update((h) => ({ ...h, present: { ...updatedActive } }));
+    }
+
+    this.audio.playChime();
+    if (a && b) {
+      this.showBanner(
+        newlyFriended
+          ? `${a.name} & ${b.name} are now Friends!`
+          : `${a.name} & ${b.name} hung out together!`
+      );
+    }
+    return newlyFriended;
   }
 
   deleteFromPlaza(id: string): void {
     const updated = removeFromPlazaRoster(this.plazaRoster(), id);
     this.plazaRoster.set(updated);
-    this.persistRoster(updated);
+    void idbDeleteMii(id);
     this.audio.playSelect(0.8);
   }
 
@@ -315,6 +588,7 @@ export class TriiStore {
 
   closePlaza(): void {
     this.plazaOpen.set(false);
+    this.showCreateChooser.set(false);
     this.plazaPartyMode.set(false);
     this.audio.playSelect(0.95);
   }
@@ -325,11 +599,171 @@ export class TriiStore {
     if (next) this.audio.playChime();
   }
 
+  openBooth(): void {
+    this.boothOpen.set(true);
+    this.audio.playSelect(1.15);
+  }
+
+  closeBooth(): void {
+    this.boothOpen.set(false);
+    this.audio.playSelect(0.95);
+  }
+
+  openSettings(): void {
+    this.settingsOpen.set(true);
+    this.audio.playSelect(1.1);
+  }
+
+  closeSettings(): void {
+    this.settingsOpen.set(false);
+    this.audio.playSelect(0.95);
+  }
+
+  downloadCarryTriiBinary(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const char = this.character();
+    const bytes = encodeCarryTriiBinary(char);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = (char.name || 'trii').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `${safeName}.cti`;
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
+    this.audio.playChime();
+    this.showBanner(`Downloaded CarryTrii (.cti) for ${char.name}`);
+  }
+
+  async importCarryTriiFile(file: File): Promise<boolean> {
+    try {
+      const buf = await file.arrayBuffer();
+      const res = decodeCarryTriiBinary(buf);
+      if (!res.ok) {
+        this.showBanner(res.error);
+        return false;
+      }
+      this.historyState.update((h) => pushHistory(h, res.character));
+      const updated = upsertPlazaRoster(this.plazaRoster(), res.character);
+      this.plazaRoster.set(updated);
+      void idbSaveMii(res.character);
+      this.audio.playChime();
+      this.triggerReaction('jump', `Imported ${res.character.name} (CRC ${res.checksumHex})`);
+      this.showBanner(`Loaded ${res.character.name} from .cti (CRC ${res.checksumHex})`);
+      return true;
+    } catch {
+      this.showBanner('Unable to read .cti CarryTrii file.');
+      return false;
+    }
+  }
+
+  downloadRigFile(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const char = this.character();
+    const text = encodeTriiRigFile(char.rig, char.creator || 'GeminiiTrii');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safePose = (char.rig.name || 'pose').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `${safePose}.rig`;
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
+    this.audio.playChime();
+    this.showBanner(`Exported ${safePose}.rig`);
+  }
+
+  async importRigFile(file: File): Promise<boolean> {
+    try {
+      const text = await file.text();
+      const res = decodeTriiRigFile(text);
+      if (!res.ok) {
+        this.showBanner(res.error);
+        return false;
+      }
+      this.applyRigPreset(res.rig);
+      this.showSkeleton.set(true);
+      this.activeCategory.set('rigging');
+      this.audio.playChime();
+      this.showBanner(`Imported pose "${res.rig.name}" (.rig)`);
+      return true;
+    } catch {
+      this.showBanner('Unable to parse .rig file.');
+      return false;
+    }
+  }
+
+  downloadMiiInstructions(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const text = generateMiiInstructionsText(this.character());
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = 'geminii-trii-instructions.txt';
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
+    this.audio.playChime();
+    this.showBanner('Downloaded Geminii Trii Instructions (.txt)');
+  }
+
+  private handleGamepadAction(btn: ControllerButtonId): void {
+    const idx = CATEGORY_ORDER.indexOf(this.activeCategory());
+    switch (btn) {
+      case 'down':
+        this.selectCategory(CATEGORY_ORDER[(idx + 1) % CATEGORY_ORDER.length]);
+        break;
+      case 'up':
+        this.selectCategory(
+          CATEGORY_ORDER[(idx - 1 + CATEGORY_ORDER.length) % CATEGORY_ORDER.length]
+        );
+        break;
+      case 'left':
+        this.setDragYaw(this.dragYaw() - 8);
+        break;
+      case 'right':
+        this.setDragYaw(this.dragYaw() + 8);
+        break;
+      case 'a':
+        this.speakCurrentGreeting();
+        break;
+      case 'b':
+        if (this.boothOpen()) this.closeBooth();
+        else if (this.settingsOpen()) this.closeSettings();
+        else if (this.plazaOpen()) this.closePlaza();
+        else this.undo();
+        break;
+      case 'x':
+        this.randomize();
+        break;
+      case 'y':
+        if (this.plazaOpen()) this.closePlaza();
+        else this.openPlaza();
+        break;
+      case 'l': {
+        const ei = EXPRESSION_CYCLE.indexOf(this.expressionOverride());
+        this.setExpression(
+          EXPRESSION_CYCLE[(ei - 1 + EXPRESSION_CYCLE.length) % EXPRESSION_CYCLE.length]
+        );
+        break;
+      }
+      case 'r': {
+        const ei = EXPRESSION_CYCLE.indexOf(this.expressionOverride());
+        this.setExpression(EXPRESSION_CYCLE[(ei + 1) % EXPRESSION_CYCLE.length]);
+        break;
+      }
+      case 'plus':
+        this.saveToPlaza();
+        break;
+    }
+  }
+
   private showBanner(message: string): void {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.statusBanner.set(message);
     this.toastTimer = setTimeout(() => {
       this.statusBanner.set(null);
-    }, 2600);
+    }, 2800);
   }
 }

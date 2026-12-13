@@ -1,4 +1,28 @@
 import { Injectable } from '@angular/core';
+import { OstTrackId, TriiVoiceSettings } from '../core/trii-types';
+
+interface FormantPair {
+  f1: number;
+  f2: number;
+  f3: number;
+}
+
+const VOWEL_FORMANTS: Record<string, FormantPair> = {
+  a: { f1: 730, f2: 1180, f3: 2550 },
+  e: { f1: 530, f2: 1840, f3: 2480 },
+  i: { f1: 310, f2: 2290, f3: 3010 },
+  o: { f1: 490, f2: 880, f3: 2420 },
+  u: { f1: 340, f2: 920, f3: 2250 },
+};
+
+const FABLE_BREEZE_MELODY = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46, 523.25, 659.25, 783.99, 987.77, 880, 783.99, 659.25, 587.33];
+const FABLE_BREEZE_BASS = [130.81, 130.81, 164.81, 164.81, 146.83, 146.83, 196.0, 174.61, 130.81, 130.81, 164.81, 164.81, 174.61, 196.0, 130.81, 130.81];
+
+const PLAZA_WALTZ_MELODY = [392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 440.0, 523.25, 659.25, 587.33, 493.88, 392.0];
+const PLAZA_WALTZ_BASS = [196.0, 293.66, 293.66, 164.81, 246.94, 246.94, 174.61, 261.63, 261.63, 196.0, 246.94, 196.0];
+
+const STUDIO_GROOVE_MELODY = [440.0, 523.25, 659.25, 587.33, 523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 523.25, 440.0];
+const STUDIO_GROOVE_BASS = [110.0, 110.0, 146.83, 146.83, 130.81, 130.81, 196.0, 164.81, 146.83, 146.83, 196.0, 196.0, 164.81, 164.81, 110.0, 130.81];
 
 @Injectable({ providedIn: 'root' })
 export class TriiAudio {
@@ -6,12 +30,36 @@ export class TriiAudio {
   private enabled = true;
   private lastTickTime = 0;
 
+  private ostTrack: OstTrackId = 'off';
+  private ostVolume = 0.28;
+  private ostInterval: ReturnType<typeof setInterval> | null = null;
+  private ostStep = 0;
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (!enabled) {
+      this.stopOstLoop();
+    } else if (this.ostTrack !== 'off') {
+      this.startOstLoop();
+    }
   }
 
   isEnabled(): boolean {
     return this.enabled;
+  }
+
+  setOstTrack(track: OstTrackId): void {
+    this.ostTrack = track;
+    this.ostStep = 0;
+    this.stopOstLoop();
+    if (track !== 'off' && this.enabled) {
+      this.getContext();
+      this.startOstLoop();
+    }
+  }
+
+  setOstVolume(volume: number): void {
+    this.ostVolume = Math.max(0, Math.min(1, volume));
   }
 
   private getContext(): AudioContext | null {
@@ -27,6 +75,302 @@ export class TriiAudio {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  private startOstLoop(): void {
+    if (typeof window === 'undefined' || this.ostInterval) return;
+    const tempoMs =
+      this.ostTrack === 'plaza-waltz' ? 310 : this.ostTrack === 'studio-groove' ? 235 : 275;
+
+    this.playOstStep();
+    this.ostInterval = setInterval(() => {
+      this.playOstStep();
+    }, tempoMs);
+  }
+
+  private stopOstLoop(): void {
+    if (this.ostInterval) {
+      clearInterval(this.ostInterval);
+      this.ostInterval = null;
+    }
+  }
+
+  private playOstStep(): void {
+    const ctx = this.getContext();
+    if (!ctx || this.ostTrack === 'off' || this.ostVolume <= 0.01) return;
+
+    const now = ctx.currentTime;
+    const vol = this.ostVolume * 0.14;
+
+    let leadFreq = 523.25;
+    let bassFreq = 130.81;
+
+    if (this.ostTrack === 'fable-breeze') {
+      const idx = this.ostStep % FABLE_BREEZE_MELODY.length;
+      leadFreq = FABLE_BREEZE_MELODY[idx];
+      bassFreq = FABLE_BREEZE_BASS[idx];
+    } else if (this.ostTrack === 'plaza-waltz') {
+      const idx = this.ostStep % PLAZA_WALTZ_MELODY.length;
+      leadFreq = PLAZA_WALTZ_MELODY[idx];
+      bassFreq = PLAZA_WALTZ_BASS[idx];
+    } else {
+      const idx = this.ostStep % STUDIO_GROOVE_MELODY.length;
+      leadFreq = STUDIO_GROOVE_MELODY[idx];
+      bassFreq = STUDIO_GROOVE_BASS[idx];
+    }
+
+    // Claude Fable signature warm harp/rhodes lead + triangle octave shimmer
+    const leadOsc = ctx.createOscillator();
+    const shimmerOsc = ctx.createOscillator();
+    const leadFilter = ctx.createBiquadFilter();
+    const leadGain = ctx.createGain();
+
+    leadOsc.type = this.ostTrack === 'studio-groove' ? 'triangle' : 'sine';
+    shimmerOsc.type = 'sine';
+    leadOsc.frequency.setValueAtTime(leadFreq, now);
+    shimmerOsc.frequency.setValueAtTime(leadFreq * 2, now);
+
+    leadFilter.type = 'lowpass';
+    leadFilter.frequency.setValueAtTime(2200, now);
+
+    leadGain.gain.setValueAtTime(0.0001, now);
+    leadGain.gain.linearRampToValueAtTime(vol, now + 0.02);
+    leadGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+
+    const shimmerGain = ctx.createGain();
+    shimmerGain.gain.setValueAtTime(0.18, now);
+
+    leadOsc.connect(leadFilter);
+    shimmerOsc.connect(shimmerGain);
+    shimmerGain.connect(leadFilter);
+    leadFilter.connect(leadGain);
+    leadGain.connect(ctx.destination);
+
+    leadOsc.start(now);
+    shimmerOsc.start(now);
+    leadOsc.stop(now + 0.38);
+    shimmerOsc.stop(now + 0.38);
+
+    // Warm acoustic bass bed on downbeats
+    if (this.ostStep % 2 === 0 || this.ostTrack === 'plaza-waltz') {
+      const bassOsc = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'triangle';
+      bassOsc.frequency.setValueAtTime(bassFreq, now);
+      bassGain.gain.setValueAtTime(0.0001, now);
+      bassGain.gain.linearRampToValueAtTime(vol * 0.72, now + 0.02);
+      bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
+      bassOsc.connect(bassGain);
+      bassGain.connect(ctx.destination);
+      bassOsc.start(now);
+      bassOsc.stop(now + 0.45);
+    }
+
+    this.ostStep++;
+  }
+
+  /**
+   * Human-Sounded Formant TTS (Tomodachi Life vocal tract synthesis via Web Audio API)
+   * Synthesizes F1/F2/F3 vocal tract resonances + pitch contour + breath noise + vibrato.
+   */
+  speakText(
+    text: string,
+    voice: TriiVoiceSettings
+  ): { syllableCount: number; stepMs: number; totalDurationMs: number } {
+    const clean = text.replace(/[^a-zA-Z0-9\s!?.,'-]/g, '').trim();
+    if (!clean) {
+      return { syllableCount: 0, stepMs: 140, totalDurationMs: 0 };
+    }
+
+    const words = clean.split(/\s+/).slice(0, 12);
+    const syllables: { vowel: string; consonant: boolean; question: boolean }[] = [];
+    const isQuestion = clean.endsWith('?');
+
+    for (const word of words) {
+      const lower = word.toLowerCase();
+      const matches = lower.match(/[bcdfghjklmnpqrstvwxyz]*[aeiouy]+/g);
+      if (matches && matches.length > 0) {
+        for (const chunk of matches.slice(0, 4)) {
+          const vMatch = chunk.match(/[aeiou]/);
+          const vowel = vMatch ? vMatch[0] : 'a';
+          syllables.push({
+            vowel,
+            consonant: /^[bcdfghjklmnpqrstvwxyz]/.test(chunk),
+            question: isQuestion,
+          });
+        }
+      } else {
+        syllables.push({ vowel: 'a', consonant: true, question: isQuestion });
+      }
+      if (syllables.length >= 18) break;
+    }
+
+    const basePitch = 165 * Math.max(0.65, Math.min(1.65, voice.pitch));
+    const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
+    const stepMs = Math.max(85, Math.round(sylDur * 960));
+    const totalDurationMs = Math.max(480, syllables.length * stepMs + 120);
+
+    const ctx = this.getContext();
+    if (!ctx) {
+      return { syllableCount: syllables.length, stepMs, totalDurationMs };
+    }
+
+    const warmthCutoff = 2500 * Math.max(0.75, Math.min(1.3, voice.warmth));
+    const vibratoDepth = Math.max(0, Math.min(1, voice.vibrato)) * 7.5;
+
+    let cursor = ctx.currentTime + 0.02;
+    const total = syllables.length;
+
+    syllables.forEach((syl, idx) => {
+      const f = VOWEL_FORMANTS[syl.vowel] ?? VOWEL_FORMANTS['a'];
+      const progress = idx / Math.max(1, total - 1);
+      const contour = syl.question
+        ? 0.96 + progress * 0.22
+        : 1.08 - progress * 0.16 + ((idx % 2 === 0 ? 1 : -1) * 0.04);
+      const freq = basePitch * contour;
+
+      // Glottal source (warm sawtooth + gentle sine fundamental)
+      const glottal = ctx.createOscillator();
+      const fund = ctx.createOscillator();
+      glottal.type = 'sawtooth';
+      fund.type = 'sine';
+      glottal.frequency.setValueAtTime(freq, cursor);
+      fund.frequency.setValueAtTime(freq, cursor);
+      glottal.frequency.linearRampToValueAtTime(freq * (syl.question && idx === total - 1 ? 1.15 : 0.96), cursor + sylDur);
+      fund.frequency.linearRampToValueAtTime(freq * (syl.question && idx === total - 1 ? 1.15 : 0.96), cursor + sylDur);
+
+      // Vibrato LFO
+      let lfo: OscillatorNode | null = null;
+      if (vibratoDepth > 0.2) {
+        lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(5.4, cursor);
+        lfoGain.gain.setValueAtTime(vibratoDepth, cursor);
+        lfo.connect(lfoGain);
+        lfoGain.connect(glottal.frequency);
+        lfoGain.connect(fund.frequency);
+        lfo.start(cursor);
+        lfo.stop(cursor + sylDur + 0.02);
+      }
+
+      // 3-Band Vocal Formant Resonators (F1, F2, F3)
+      const f1 = ctx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.frequency.setValueAtTime(f.f1 * voice.warmth, cursor);
+      f1.Q.setValueAtTime(5.5, cursor);
+
+      const f2 = ctx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.frequency.setValueAtTime(f.f2, cursor);
+      f2.Q.setValueAtTime(8.5, cursor);
+
+      const f3 = ctx.createBiquadFilter();
+      f3.type = 'bandpass';
+      f3.frequency.setValueAtTime(f.f3, cursor);
+      f3.Q.setValueAtTime(11, cursor);
+
+      const warmthFilter = ctx.createBiquadFilter();
+      warmthFilter.type = 'lowpass';
+      warmthFilter.frequency.setValueAtTime(warmthCutoff, cursor);
+
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.65, cursor);
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.45, cursor);
+      const g3 = ctx.createGain();
+      g3.gain.setValueAtTime(0.22, cursor);
+      const gFund = ctx.createGain();
+      gFund.gain.setValueAtTime(0.28, cursor);
+
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, cursor);
+      master.gain.linearRampToValueAtTime(0.22, cursor + 0.022);
+      master.gain.setValueAtTime(0.2, cursor + sylDur * 0.65);
+      master.gain.exponentialRampToValueAtTime(0.001, cursor + sylDur);
+
+      glottal.connect(f1);
+      glottal.connect(f2);
+      glottal.connect(f3);
+      f1.connect(g1);
+      f2.connect(g2);
+      f3.connect(g3);
+      fund.connect(gFund);
+
+      g1.connect(warmthFilter);
+      g2.connect(warmthFilter);
+      g3.connect(warmthFilter);
+      gFund.connect(warmthFilter);
+      warmthFilter.connect(master);
+      master.connect(ctx.destination);
+
+      // Soft aspirated consonant burst for natural speech articulation
+      if (syl.consonant) {
+        const bufferSize = Math.floor(ctx.sampleRate * 0.024);
+        const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(2800, cursor);
+        hp.Q.setValueAtTime(1.5, cursor);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.055, cursor);
+        ng.gain.exponentialRampToValueAtTime(0.001, cursor + 0.024);
+        noise.connect(hp);
+        hp.connect(ng);
+        ng.connect(ctx.destination);
+        noise.start(cursor);
+      }
+
+      glottal.start(cursor);
+      fund.start(cursor);
+      glottal.stop(cursor + sylDur + 0.02);
+      fund.stop(cursor + sylDur + 0.02);
+
+      cursor += sylDur * 0.96;
+    });
+
+    return { syllableCount: syllables.length, stepMs, totalDurationMs };
+  }
+
+  playShutter(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Crisp mechanical shutter noise + bright confirmation ping
+    const bufferSize = Math.floor(ctx.sampleRate * 0.055);
+    const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'highpass';
+    bp.frequency.setValueAtTime(1400, now);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.22, now);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(ctx.destination);
+    noise.start(now);
+
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1174.66, now + 0.04);
+    og.gain.setValueAtTime(0.08, now + 0.04);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(og);
+    og.connect(ctx.destination);
+    osc.start(now + 0.04);
+    osc.stop(now + 0.23);
   }
 
   playSelect(pitchMultiplier = 1): void {
