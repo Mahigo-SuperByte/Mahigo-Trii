@@ -211,6 +211,7 @@ export class GeminiBooth {
 
   protected readonly expressions: { id: TriiExpression; label: string }[] = [
     { id: 'happy', label: 'Happy' },
+    { id: 'talking', label: 'Talking' },
     { id: 'anger', label: 'Anger' },
     { id: 'sorrow', label: 'Sorrow' },
     { id: 'surprised', label: 'Surprised' },

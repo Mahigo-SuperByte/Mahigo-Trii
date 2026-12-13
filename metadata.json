@@ -1,6 +1,6 @@
 {
   "name": "Geminii Trii",
-  "description": "Geminii Trii (Nano Binanas) — An ultra-interactive Mii-inspired character creation studio.",
+  "description": "Geminii Trii (Nano Binanas) / Mahigo Miingular (Mii on Angular) — An ultra-interactive Mii-inspired character creation studio, living Plaza Land, 11-bone rigging, human-quality TTS, and Mii Mingle.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

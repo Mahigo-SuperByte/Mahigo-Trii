@@ -105,6 +105,15 @@ interface PlazaAgent {
                 <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">auto_awesome</mat-icon>
                 <span>+ Visitor</span>
               </button>
+
+              <button
+                type="button"
+                (click)="mingleRandomPair()"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer whitespace-nowrap shadow-2xs"
+              >
+                <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">favorite</mat-icon>
+                <span>Mii Mingle</span>
+              </button>
             }
 
             <label class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 cursor-pointer whitespace-nowrap">
@@ -309,6 +318,12 @@ interface PlazaAgent {
                   >
                     <span class="w-2 h-2 rounded-full" [style.backgroundColor]="favHex(item.favoriteColorId)"></span>
                     <span>{{ item.name }}</span>
+                    @if (item.friendIds && item.friendIds.length > 0) {
+                      <span class="text-[10px] text-rose-500 font-bold flex items-center gap-0.5 ml-0.5" title="Friends">
+                        <mat-icon class="!text-[11px] !w-[11px] !h-[11px] text-rose-500">favorite</mat-icon>
+                        <span>{{ item.friendIds.length }}</span>
+                      </span>
+                    }
                   </span>
                 </button>
               </div>
@@ -317,16 +332,32 @@ interface PlazaAgent {
 
           <!-- Selected Resident Dock Card -->
           @if (selectedResident(); as resident) {
-            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,440px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,470px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <app-trii-flag [code]="resident.regionCode" sizeClass="w-7 h-5" />
                 <div class="min-w-0">
-                  <div class="font-display text-sm font-bold text-slate-900 truncate">{{ resident.name }}</div>
+                  <div class="font-display text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
+                    <span>{{ resident.name }}</span>
+                    @if (resident.friendIds && resident.friendIds.length > 0) {
+                      <span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shrink-0">
+                        <mat-icon class="!text-[10px] !w-[10px] !h-[10px]">favorite</mat-icon>
+                        <span>{{ resident.friendIds.length }} {{ resident.friendIds.length === 1 ? 'Friend' : 'Friends' }}</span>
+                      </span>
+                    }
+                  </div>
                   <div class="text-[11px] text-slate-500 truncate">{{ resident.gender }} · {{ regionName(resident.regionCode) }}</div>
                 </div>
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  (click)="mingleResident(resident)"
+                  class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
+                >
+                  <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">favorite</mat-icon>
+                  <span>Mingle</span>
+                </button>
                 <button
                   type="button"
                   (click)="sayHi(resident)"
@@ -480,7 +511,128 @@ export class PlazaModal implements OnInit, OnDestroy {
   }
 
   protected onLawnPointerUp(): void {
+    if (this.draggingId) {
+      const draggedId = this.draggingId;
+      const draggedAgent = this.agents()[draggedId];
+      if (draggedAgent) {
+        // Check proximity to another Mii on lawn for drag-and-drop mingle
+        const roster = this.store.plazaRoster();
+        const other = roster.find((m) => {
+          if (m.id === draggedId) return false;
+          const otherAgent = this.agents()[m.id];
+          if (!otherAgent) return false;
+          const dx = draggedAgent.x - otherAgent.x;
+          const dy = draggedAgent.y - otherAgent.y;
+          return Math.hypot(dx, dy) < 13;
+        });
+
+        if (other) {
+          this.mingleSpecificPair(draggedId, other.id);
+        }
+      }
+    }
     this.draggingId = null;
+  }
+
+  protected mingleSpecificPair(idA: string, idB: string): void {
+    const roster = this.store.plazaRoster();
+    const miiA = roster.find((m) => m.id === idA);
+    const miiB = roster.find((m) => m.id === idB);
+    if (!miiA || !miiB || idA === idB) return;
+
+    // Move both towards each other in the cobblestone courtyard
+    this.agents.update((cur) => ({
+      ...cur,
+      [idA]: {
+        ...(cur[idA] ?? this.getAgent(idA)),
+        x: 45,
+        y: 60,
+        tx: 45,
+        ty: 60,
+        facingLeft: false,
+        walking: true,
+      },
+      [idB]: {
+        ...(cur[idB] ?? this.getAgent(idB)),
+        x: 55,
+        y: 60,
+        tx: 55,
+        ty: 60,
+        facingLeft: true,
+        walking: true,
+      },
+    }));
+
+    setTimeout(() => {
+      this.agents.update((cur) => ({
+        ...cur,
+        [idA]: {
+          ...(cur[idA] ?? this.getAgent(idA)),
+          walking: false,
+          bubble: `Hi ${miiB.name}! 💖`,
+        },
+        [idB]: {
+          ...(cur[idB] ?? this.getAgent(idB)),
+          walking: false,
+          bubble: `Best buddies! 🌟`,
+        },
+      }));
+
+      this.store.makePlazaFriends(idA, idB);
+      this.store.speakText('Best friends forever!');
+
+      setTimeout(() => {
+        this.agents.update((cur) => ({
+          ...cur,
+          [idA]: cur[idA] ? { ...cur[idA], bubble: null } : cur[idA],
+          [idB]: cur[idB] ? { ...cur[idB], bubble: null } : cur[idB],
+        }));
+      }, 3400);
+    }, 700);
+  }
+
+  protected mingleRandomPair(): void {
+    let roster = this.store.plazaRoster();
+    if (roster.length < 2) {
+      this.store.spawnVisitorToPlaza();
+      roster = this.store.plazaRoster();
+    }
+    if (roster.length < 2) return;
+
+    // Find two Miis that are not yet friends if possible
+    let pair: [string, string] | null = null;
+    for (let i = 0; i < roster.length; i++) {
+      for (let j = i + 1; j < roster.length; j++) {
+        const a = roster[i];
+        const b = roster[j];
+        if (!a.friendIds?.includes(b.id)) {
+          pair = [a.id, b.id];
+          break;
+        }
+      }
+      if (pair) break;
+    }
+
+    if (!pair) {
+      pair = [roster[0].id, roster[1].id];
+    }
+
+    this.mingleSpecificPair(pair[0], pair[1]);
+  }
+
+  protected mingleResident(resident: TriiCharacter): void {
+    let roster = this.store.plazaRoster();
+    if (roster.length < 2) {
+      this.store.spawnVisitorToPlaza();
+      roster = this.store.plazaRoster();
+    }
+
+    const others = roster.filter((m) => m.id !== resident.id);
+    if (others.length === 0) return;
+
+    const notYetFriend = others.find((m) => !resident.friendIds?.includes(m.id));
+    const target = notYetFriend ?? others[0];
+    this.mingleSpecificPair(resident.id, target.id);
   }
 
   protected inspectMii(char: TriiCharacter): void {

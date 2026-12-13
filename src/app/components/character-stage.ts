@@ -8,8 +8,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { getFavoriteColorSwatch } from '../core/trii-logic';
-import { TriiExpression, TriiReaction } from '../core/trii-types';
+import {
+  applyBoneDragDelta,
+  getFavoriteColorSwatch,
+  normalizeAngleDelta,
+} from '../core/trii-logic';
+import { TriiBoneKey, TriiCharacter, TriiExpression, TriiReaction } from '../core/trii-types';
 import { TriiStore } from '../services/trii-store';
 import { TriiAvatar } from './trii-avatar';
 
@@ -98,6 +102,14 @@ import { TriiAvatar } from './trii-avatar';
         }
       </div>
 
+      <!-- Rigging Drag Banner Indicator -->
+      @if (store.activeCategory() === 'rigging') {
+        <div class="z-20 -mb-1 px-3 py-1 rounded-xl bg-amber-500 text-white text-[11px] font-bold shadow-xs anim-bubble-pop flex items-center gap-1.5">
+          <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">touch_app</mat-icon>
+          <span>Rigging Mode: Drag joints or body parts directly on your Mii!</span>
+        </div>
+      }
+
       <!-- Speech Bubble -->
       @if (store.speechBubble()) {
         <div
@@ -144,6 +156,11 @@ import { TriiAvatar } from './trii-avatar';
             [cursorLook]="store.cursorLook()"
             [dragYaw]="store.dragYaw()"
             [showSkeleton]="store.showSkeleton()"
+            [interactiveRigging]="store.activeCategory() === 'rigging'"
+            [selectedBone]="store.selectedBone()"
+            [isSpeaking]="store.isSpeaking()"
+            [talkingMouthOpen]="store.speakingMouthOpen()"
+            (bonePointerDown)="onBonePointerDown($event)"
             svgId="main-trii-avatar-svg"
           />
         </div>
@@ -220,6 +237,7 @@ export class CharacterStage {
   protected readonly expressionOptions: { id: TriiExpression; label: string }[] = [
     { id: 'auto', label: 'Auto' },
     { id: 'happy', label: 'Happy' },
+    { id: 'talking', label: 'Talking' },
     { id: 'anger', label: 'Anger' },
     { id: 'sorrow', label: 'Sorrow' },
     { id: 'surprised', label: 'Surprised' },
@@ -227,6 +245,17 @@ export class CharacterStage {
     { id: 'faceless', label: 'Faceless' },
     { id: 'wink', label: 'Wink' },
   ];
+
+  private activeBoneDrag: {
+    bone: TriiBoneKey;
+    startVal: number;
+    startAngle: number;
+    startClientX: number;
+    startClientY: number;
+    pivotScreenX: number;
+    pivotScreenY: number;
+    snapshot: TriiCharacter;
+  } | null = null;
 
   protected readonly auraHex = computed(
     () => getFavoriteColorSwatch(this.store.character().favoriteColorId).hex
@@ -242,7 +271,51 @@ export class CharacterStage {
     this.store.triggerReaction(reaction);
   }
 
+  protected onBonePointerDown(payload: {
+    bone: TriiBoneKey;
+    pivotX: number;
+    pivotY: number;
+    pivotEl: Element;
+    event: PointerEvent;
+  }): void {
+    const { bone, pivotX, pivotY, pivotEl, event } = payload;
+    event.stopPropagation();
+    this.isDragging = false; // Prevent background stage yaw rotation
+
+    this.store.selectBone(bone);
+    const char = this.store.character();
+    const startVal = char.rig[bone];
+
+    const svg = (event.target as Element | null)?.closest('svg');
+    let pivotScreenX = event.clientX;
+    let pivotScreenY = event.clientY;
+
+    if (svg) {
+      const rect = svg.getBoundingClientRect();
+      pivotScreenX = rect.left + (pivotX / 300) * rect.width;
+      pivotScreenY = rect.top + (pivotY / 420) * rect.height;
+    } else if (pivotEl) {
+      const rect = pivotEl.getBoundingClientRect();
+      pivotScreenX = rect.left + rect.width / 2;
+      pivotScreenY = rect.top + rect.height / 2;
+    }
+
+    const startAngle = Math.atan2(event.clientY - pivotScreenY, event.clientX - pivotScreenX) * (180 / Math.PI);
+
+    this.activeBoneDrag = {
+      bone,
+      startVal,
+      startAngle,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      pivotScreenX,
+      pivotScreenY,
+      snapshot: { ...char, rig: { ...char.rig } },
+    };
+  }
+
   protected onPointerDown(event: PointerEvent): void {
+    if (this.activeBoneDrag) return;
     this.isDragging = true;
     this.dragStartX = event.clientX;
     this.dragStartYaw = this.store.dragYaw();
@@ -250,6 +323,22 @@ export class CharacterStage {
   }
 
   protected onPointerMove(event: PointerEvent): void {
+    // 1. If dragging a bone, compute interactive delta and preview rig
+    if (this.activeBoneDrag) {
+      const { bone, startVal, startAngle, startClientY, pivotScreenX, pivotScreenY, snapshot } = this.activeBoneDrag;
+      if (bone === 'hipY') {
+        const dy = (event.clientY - startClientY) * 0.35;
+        const updatedRig = applyBoneDragDelta(snapshot.rig, bone, startVal, dy);
+        this.store.previewRig(updatedRig);
+      } else {
+        const curAngle = Math.atan2(event.clientY - pivotScreenY, event.clientX - pivotScreenX) * (180 / Math.PI);
+        const deltaAngle = normalizeAngleDelta(curAngle - startAngle);
+        const updatedRig = applyBoneDragDelta(snapshot.rig, bone, startVal, deltaAngle);
+        this.store.previewRig(updatedRig);
+      }
+      return;
+    }
+
     const el = this.stageRef()?.nativeElement;
     if (el) {
       const rect = el.getBoundingClientRect();
@@ -271,6 +360,12 @@ export class CharacterStage {
   }
 
   protected onPointerUp(event: PointerEvent): void {
+    if (this.activeBoneDrag) {
+      this.store.commitRigFromSnapshot(this.activeBoneDrag.snapshot);
+      this.activeBoneDrag = null;
+      return;
+    }
+
     if (!this.isDragging) return;
     this.isDragging = false;
     if (!this.didMove()) {
@@ -281,6 +376,10 @@ export class CharacterStage {
   }
 
   protected onPointerLeave(): void {
+    if (this.activeBoneDrag) {
+      this.store.commitRigFromSnapshot(this.activeBoneDrag.snapshot);
+      this.activeBoneDrag = null;
+    }
     this.isDragging = false;
     this.store.setCursorLook(0, 0);
   }

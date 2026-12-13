@@ -105,10 +105,27 @@ interface BoneControl {
       <!-- 11 Bone Joint Sliders -->
       <div class="grid grid-cols-2 gap-x-3 gap-y-2 max-h-[225px] overflow-y-auto pr-1">
         @for (bone of boneControls; track bone.key) {
-          <div class="flex flex-col gap-0.5">
+          <div
+            class="flex flex-col gap-0.5 p-1 rounded-xl transition-all"
+            [class.bg-amber-50]="store.selectedBone() === bone.key"
+            [class.ring-1]="store.selectedBone() === bone.key"
+            [class.ring-amber-400]="store.selectedBone() === bone.key"
+          >
             <div class="flex items-center justify-between text-[11px]">
-              <label [attr.for]="'rig-' + bone.key" class="font-semibold text-slate-600">{{ bone.label }}</label>
-              <span class="font-mono text-slate-400">{{ rig()[bone.key] }}</span>
+              <label
+                [attr.for]="'rig-' + bone.key"
+                class="font-semibold text-slate-600 transition-colors"
+                [class.text-amber-900]="store.selectedBone() === bone.key"
+              >
+                {{ bone.label }}
+              </label>
+              <span
+                class="font-mono text-slate-400 transition-colors"
+                [class.text-amber-800]="store.selectedBone() === bone.key"
+                [class.font-bold]="store.selectedBone() === bone.key"
+              >
+                {{ rig()[bone.key] }}
+              </span>
             </div>
             <input
               [id]="'rig-' + bone.key"
@@ -119,6 +136,7 @@ interface BoneControl {
               step="1"
               [value]="rig()[bone.key]"
               (input)="onBoneInput(bone.key, $event)"
+              (focus)="store.selectBone(bone.key)"
             />
           </div>
         }
