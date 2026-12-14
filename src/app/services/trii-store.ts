@@ -140,6 +140,16 @@ export class TriiStore {
   readonly plazaPartyMode = signal<boolean>(false);
   readonly plazaHydrated = signal<boolean>(false);
 
+  readonly utcTime = signal<string>(typeof window !== 'undefined' ? new Date().toUTCString().slice(17, 25) : '00:00:00');
+  readonly plazaHour = signal<number>(typeof window !== 'undefined' ? new Date().getUTCHours() : 12);
+  readonly forcedNightMode = signal<boolean | null>(null);
+  readonly isNight = computed(() => {
+    const f = this.forcedNightMode();
+    if (f !== null) return f;
+    const h = this.plazaHour();
+    return h < 6 || h >= 20;
+  });
+
   readonly boothOpen = signal<boolean>(false);
   readonly settingsOpen = signal<boolean>(false);
   readonly utilitiesOpen = signal<boolean>(false);
@@ -155,11 +165,17 @@ export class TriiStore {
   private talkInterval: ReturnType<typeof setInterval> | null = null;
   private talkStopTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private timeTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.gamepad.registerActionListener((btn) => this.handleGamepadAction(btn));
     if (typeof window !== 'undefined') {
       void this.hydrateFromIndexedDb();
+      this.timeTimer = setInterval(() => {
+        const now = new Date();
+        this.utcTime.set(now.toUTCString().slice(17, 25));
+        this.plazaHour.set(now.getUTCHours());
+      }, 1000);
     }
   }
 
@@ -750,6 +766,25 @@ export class TriiStore {
     this.houseModalResident.set(null);
   }
 
+  toggleNightMode(): void {
+    const next = !this.isNight();
+    this.forcedNightMode.set(next);
+    this.audio.playSelect(0.9);
+    this.showBanner(next ? 'Night Mode: All Miis go home to sleep under the moon! 🌙' : 'Day Mode: Sun is shining in Trii Plaza! ☀️');
+  }
+
+  playBabyCryAudio(): void {
+    if (this.soundEnabled()) {
+      this.audio.playBabyCry();
+    }
+  }
+
+  playChimeAudio(): void {
+    if (this.soundEnabled()) {
+      this.audio.playChime();
+    }
+  }
+
   async downloadFullBodyPng(): Promise<void> {
     this.audio.playShutter();
     const ok = await exportAvatarFullBodyPng(this.character());
@@ -879,7 +914,7 @@ export class TriiStore {
     }
   }
 
-  private showBanner(message: string): void {
+  public showBanner(message: string): void {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.statusBanner.set(message);
     this.toastTimer = setTimeout(() => {

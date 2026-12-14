@@ -460,6 +460,24 @@ export class TriiAudio {
     osc.stop(now + 0.23);
   }
 
+  playBabyCry(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(850, now);
+    osc.frequency.linearRampToValueAtTime(1250, now + 0.25);
+    osc.frequency.linearRampToValueAtTime(780, now + 0.6);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.9);
+  }
+
   playSelect(pitchMultiplier = 1): void {
     const ctx = this.getContext();
     if (!ctx) return;

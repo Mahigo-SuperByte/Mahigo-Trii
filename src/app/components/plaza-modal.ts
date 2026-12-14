@@ -10,8 +10,8 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { getFavoriteColorSwatch, getReactionGreeting } from '../core/trii-logic';
-import { DEFAULT_NUSRAT, DEFAULT_TANVIR, TRII_REGIONS } from '../core/trii-presets';
-import { TriiCharacter, TriiRegionCode } from '../core/trii-types';
+import { DEFAULT_NUSRAT, DEFAULT_TANVIR } from '../core/trii-presets';
+import { TriiCharacter } from '../core/trii-types';
 import { TriiStore } from '../services/trii-store';
 import { TriiAvatar } from './trii-avatar';
 import { TriiFlag } from './trii-flag';
@@ -25,6 +25,7 @@ interface PlazaAgent {
   facingLeft: boolean;
   walking: boolean;
   bubble: string | null;
+  inHouse: boolean;
 }
 
 @Component({
@@ -38,30 +39,54 @@ interface PlazaAgent {
         aria-modal="true"
         aria-labelledby="plaza-land-title"
         tabindex="-1"
-        class="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#E0F2FE] overflow-hidden"
+        class="fixed inset-0 z-50 flex flex-col overflow-hidden transition-colors duration-700"
+        [class.bg-gradient-to-b]="true"
+        [class.from-[#0F172A]]="store.isNight()"
+        [class.via-[#1E293B]]="store.isNight()"
+        [class.to-[#334155]]="store.isNight()"
+        [class.from-[#7DD3FC]]="!store.isNight()"
+        [class.via-[#BAE6FD]]="!store.isNight()"
+        [class.to-[#E0F2FE]]="!store.isNight()"
         (keydown.escape)="handleEscape()"
       >
         <!-- Top Plaza Land Command Bar -->
-        <header class="relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <header class="relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 shadow-sm">
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-xs">
               <mat-icon class="!text-[20px] !w-[20px] !h-[20px]">park</mat-icon>
             </div>
             <div>
-              <h2 id="plaza-land-title" class="font-display text-lg font-bold text-slate-900 leading-tight">
+              <h2 id="plaza-land-title" class="font-display text-lg font-bold text-slate-900 dark:text-white leading-tight">
                 Trii Plaza Land
               </h2>
-              <p class="text-[11px] font-medium text-slate-500">
+              <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 @if (store.plazaRoster().length === 0) {
                   Empty Plaza · Create your first Mii to populate the courtyard
                 } @else {
-                  {{ store.plazaRoster().length }} Miis living in Plaza (Saved in IndexedDB)
+                  {{ store.plazaRoster().length }} Miis · Houses Placed on Ground · Drag Mii to House
                 }
               </p>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <!-- UTC Clock & Sun/Moon Night Toggle -->
+            <button
+              type="button"
+              (click)="store.toggleNightMode()"
+              [title]="'UTC time: ' + store.utcTime() + ' · Click to toggle Day/Night'"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/90 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              <mat-icon
+                class="!text-[16px] !w-[16px] !h-[16px]"
+                [class.text-amber-500]="!store.isNight()"
+                [class.text-indigo-300]="store.isNight()"
+              >
+                {{ store.isNight() ? 'nights_stay' : 'wb_sunny' }}
+              </mat-icon>
+              <span>{{ store.utcTime() }} UTC</span>
+            </button>
+
             <button
               type="button"
               (click)="store.openCreateChooser()"
@@ -75,35 +100,10 @@ interface PlazaAgent {
               <button
                 type="button"
                 (click)="whistleGather()"
-                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-sky-50 cursor-pointer whitespace-nowrap"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-sky-50 cursor-pointer whitespace-nowrap"
               >
                 <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">campaign</mat-icon>
-                <span>Whistle Gather</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="store.togglePlazaParty()"
-                [attr.aria-pressed]="store.plazaPartyMode()"
-                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer whitespace-nowrap"
-                [class.bg-amber-500]="store.plazaPartyMode()"
-                [class.text-white]="store.plazaPartyMode()"
-                [class.border-amber-500]="store.plazaPartyMode()"
-                [class.bg-white]="!store.plazaPartyMode()"
-                [class.text-slate-700]="!store.plazaPartyMode()"
-                [class.border-slate-200]="!store.plazaPartyMode()"
-              >
-                <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">celebration</mat-icon>
-                <span>{{ store.plazaPartyMode() ? 'Stop Dance' : 'Dance Party' }}</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="store.spawnVisitorToPlaza()"
-                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
-              >
-                <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">auto_awesome</mat-icon>
-                <span>+ Visitor</span>
+                <span>Gather</span>
               </button>
 
               <button
@@ -112,24 +112,9 @@ interface PlazaAgent {
                 class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer whitespace-nowrap shadow-2xs"
               >
                 <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">favorite</mat-icon>
-                <span>Mii Mingle</span>
+                <span>Mingle</span>
               </button>
             }
-
-            <label class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 cursor-pointer whitespace-nowrap">
-              <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">upload</mat-icon>
-              <span>Import .cti</span>
-              <input type="file" accept=".cti" (change)="onImportCti($event)" class="sr-only" />
-            </label>
-
-            <button
-              type="button"
-              (click)="store.openSettings()"
-              class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-            >
-              <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">tune</mat-icon>
-              <span class="hidden sm:inline">Settings</span>
-            </button>
 
             <button
               type="button"
@@ -142,47 +127,98 @@ interface PlazaAgent {
           </div>
         </header>
 
-        <!-- Living Wii Mii Channel Courtyard Land -->
+        <!-- Living Wii Mii Channel Courtyard Land & Ground-Placed Houses -->
         <div
           class="relative flex-1 w-full overflow-hidden select-none"
           (pointermove)="onLawnPointerMove($event)"
-          (pointerup)="onLawnPointerUp()"
+          (pointerup)="onLawnPointerUp($event)"
           data-testid="plaza-land"
         >
-          <!-- Scenic Sky Clouds -->
-          <div class="pointer-events-none absolute top-6 left-[8%] w-36 h-12 rounded-full bg-white/75 blur-[1px]" aria-hidden="true"></div>
-          <div class="pointer-events-none absolute top-12 right-[12%] w-44 h-14 rounded-full bg-white/70 blur-[1px]" aria-hidden="true"></div>
-          <div class="pointer-events-none absolute top-4 left-[46%] w-28 h-10 rounded-full bg-white/60 blur-[1px]" aria-hidden="true"></div>
+          <!-- Scenic Sky Clouds or Stars -->
+          @if (!store.isNight()) {
+            <div class="pointer-events-none absolute top-6 left-[8%] w-36 h-12 rounded-full bg-white/75 blur-[1px]" aria-hidden="true"></div>
+            <div class="pointer-events-none absolute top-12 right-[12%] w-44 h-14 rounded-full bg-white/70 blur-[1px]" aria-hidden="true"></div>
+          } @else {
+            <div class="pointer-events-none absolute top-8 left-[15%] w-2 h-2 rounded-full bg-yellow-100 animate-pulse"></div>
+            <div class="pointer-events-none absolute top-14 left-[42%] w-1.5 h-1.5 rounded-full bg-white animate-pulse"></div>
+            <div class="pointer-events-none absolute top-6 right-[22%] w-2 h-2 rounded-full bg-yellow-200 animate-pulse"></div>
+            <div class="pointer-events-none absolute top-16 right-[10%] w-1.5 h-1.5 rounded-full bg-white animate-pulse"></div>
+          }
 
-          <!-- Distant Rolling Emerald Hills -->
-          <svg viewBox="0 0 1200 320" preserveAspectRatio="none" class="pointer-events-none absolute bottom-[52%] left-0 w-full h-[30%]" aria-hidden="true">
-            <path d="M0,220 Q280,100 560,185 T1200,150 L1200,320 L0,320 Z" fill="#86EFAC" opacity="0.65" />
-            <path d="M0,250 Q380,150 720,210 T1200,190 L1200,320 L0,320 Z" fill="#4ADE80" opacity="0.7" />
-          </svg>
-
-          <!-- Sunlit Green Lawn & Stone Courtyard Floor -->
+          <!-- Sunlit / Moonlight Green Lawn & Courtyard Background -->
           <div
-            class="absolute inset-x-0 bottom-0 top-[28%] bg-gradient-to-b from-[#6EE7B7] via-[#86EFAC] to-[#A7F3D0]"
+            class="absolute inset-x-0 bottom-0 top-[20%] transition-colors duration-700"
+            [class.bg-gradient-to-b]="true"
+            [class.from-[#34D399]]="!store.isNight()"
+            [class.via-[#6EE7B7]]="!store.isNight()"
+            [class.to-[#A7F3D0]]="!store.isNight()"
+            [class.from-[#064E3B]]="store.isNight()"
+            [class.via-[#065F46]]="store.isNight()"
+            [class.to-[#047857]]="store.isNight()"
             aria-hidden="true"
           >
             <!-- Central Cobblestone Courtyard Circle -->
-            <div class="absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[min(78vw,680px)] h-[min(46vh,340px)] rounded-[50%] bg-[#E2E8F0]/90 border-8 border-[#F8FAFC]/80 shadow-inner"></div>
-            <div class="absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[110px] h-[64px] rounded-[50%] bg-[#CBD5E1] border-4 border-white/80 flex items-center justify-center">
-              <span class="font-display text-[10px] font-bold tracking-widest uppercase text-slate-500">Trii</span>
-            </div>
-
-            <!-- Decorative Courtyard Trees -->
-            <div class="absolute left-8 top-6 w-14 h-20 opacity-85">
-              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-600 shadow-sm"></div>
-              <div class="w-3 h-8 mx-auto -mt-1 bg-amber-800 rounded-b"></div>
-            </div>
-            <div class="absolute right-10 top-10 w-14 h-20 opacity-85">
-              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-700 shadow-sm"></div>
-              <div class="w-3 h-8 mx-auto -mt-1 bg-amber-800 rounded-b"></div>
+            <div class="absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[min(82vw,720px)] h-[min(48vh,360px)] rounded-[50%] bg-[#E2E8F0]/90 dark:bg-slate-800/80 border-8 border-[#F8FAFC]/80 dark:border-slate-700 shadow-inner"></div>
+            <div class="absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 w-[120px] h-[68px] rounded-[50%] bg-[#CBD5E1] dark:bg-slate-700 border-4 border-white/80 dark:border-slate-600 flex items-center justify-center">
+              <span class="font-display text-[10px] font-bold tracking-widest uppercase text-slate-600 dark:text-slate-300">
+                {{ store.isNight() ? '🌙 Sleeping' : 'Trii Plaza' }}
+              </span>
             </div>
           </div>
 
-          <!-- EMPTY PLAZA STARTUP CALLOUT (No Miis Yet!) -->
+          <!-- HOUSES & HOSPITAL PLACED FIRMLY ON THE PLAZA'S GROUND -->
+          <div class="absolute bottom-6 inset-x-0 flex flex-wrap justify-center items-end gap-6 px-6 z-20 pointer-events-auto">
+            @for (houseNum of uniqueHouses; track houseNum) {
+              <div
+                role="button"
+                tabindex="0"
+                [attr.data-house-num]="houseNum"
+                (click)="openHouseForNumber(houseNum)"
+                (keydown.enter)="openHouseForNumber(houseNum)"
+                class="group relative w-36 h-28 bg-gradient-to-b from-amber-100 to-amber-200 dark:from-slate-800 dark:to-slate-900 rounded-2xl p-2.5 shadow-xl border-4 border-amber-300 dark:border-slate-700 flex flex-col items-center justify-between cursor-pointer hover:scale-105 transition-transform"
+                title="Drag Mii here to send them inside, or click to open interior room"
+              >
+                <!-- Roof -->
+                <div class="absolute -top-4 w-40 h-8 bg-red-500 rounded-lg shadow-md border-2 border-red-600 flex items-center justify-center">
+                  <span class="text-[10px] font-black text-white tracking-widest uppercase">House #{{ houseNum }}</span>
+                </div>
+                <!-- Windows & Door -->
+                <div class="w-full flex justify-around mt-3">
+                  <div class="w-7 h-7 bg-sky-200 dark:bg-sky-900 rounded border-2 border-amber-400"></div>
+                  <div class="w-7 h-7 bg-sky-200 dark:bg-sky-900 rounded border-2 border-amber-400"></div>
+                </div>
+                <div class="w-7 h-10 bg-amber-800 rounded-t-lg border-2 border-amber-900 flex items-center justify-center">
+                  <div class="w-1.5 h-1.5 rounded-full bg-amber-300 self-center"></div>
+                </div>
+                <div class="text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                  {{ getHouseResidentsCount(houseNum) }} Residents inside
+                </div>
+              </div>
+            }
+
+            <!-- Placed Hospital Building on Ground -->
+            <div
+              role="button"
+              tabindex="0"
+              (click)="store.openHospital()"
+              (keydown.enter)="store.openHospital()"
+              class="group relative w-40 h-28 bg-gradient-to-b from-rose-100 to-rose-200 dark:from-slate-800 dark:to-slate-900 rounded-2xl p-2.5 shadow-xl border-4 border-rose-300 dark:border-slate-700 flex flex-col items-center justify-between cursor-pointer hover:scale-105 transition-transform"
+              title="Click to enter Hospital NICU"
+            >
+              <div class="absolute -top-4 w-44 h-8 bg-rose-600 rounded-lg shadow-md border-2 border-rose-700 flex items-center justify-center gap-1">
+                <span class="text-white font-black text-xs">🏥 HOSPITAL</span>
+              </div>
+              <div class="w-full flex justify-center mt-3">
+                <div class="w-8 h-8 bg-white text-rose-600 rounded-full flex items-center justify-center font-black shadow-inner">+</div>
+              </div>
+              <div class="w-8 h-10 bg-slate-700 rounded-t-lg border-2 border-slate-800"></div>
+              <div class="text-[10px] font-bold text-rose-800 dark:text-rose-300">
+                NICU Ward ({{ nicuBabiesCount }})
+              </div>
+            </div>
+          </div>
+
+          <!-- EMPTY PLAZA STARTUP CALLOUT -->
           @if (store.plazaRoster().length === 0 && !store.showCreateChooser()) {
             <div class="relative z-20 h-full flex items-center justify-center p-4">
               <div class="max-w-md w-full bg-white/95 backdrop-blur-md rounded-3xl p-7 shadow-2xl border border-white text-center flex flex-col items-center gap-4">
@@ -194,7 +230,7 @@ interface PlazaAgent {
                     Welcome to Trii Plaza!
                   </h3>
                   <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
-                    Your Plaza courtyard is empty right now. Create your first Mii to bring Geminii Trii to life — saved automatically in IndexedDB.
+                    Your Plaza courtyard is empty right now. Create your first Mii to populate houses and start Tomodachi Life romances!
                   </p>
                 </div>
                 <button
@@ -210,7 +246,7 @@ interface PlazaAgent {
             </div>
           }
 
-          <!-- MALE (TANVIR) OR FEMALE (NUSRAT) STARTER CHOOSER -->
+          <!-- STARTER CHOOSER -->
           @if (store.showCreateChooser()) {
             <div class="relative z-30 h-full flex items-center justify-center p-4 bg-slate-900/45">
               <div class="max-w-2xl w-full bg-white rounded-3xl p-6 shadow-2xl border border-white flex flex-col gap-5">
@@ -234,7 +270,6 @@ interface PlazaAgent {
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <!-- Male (Tanvir) -->
                   <button
                     type="button"
                     data-testid="choose-male-tanvir"
@@ -248,13 +283,10 @@ interface PlazaAgent {
                       <div class="font-display text-lg font-bold text-slate-900 group-hover:text-sky-700">
                         ♂ Male (Tanvir)
                       </div>
-                      <div class="text-xs text-slate-500">
-                        Warm, sporty starter · Customize everything
-                      </div>
+                      <div class="text-xs text-slate-500">Warm starter Mii</div>
                     </div>
                   </button>
 
-                  <!-- Female (Nusrat) -->
                   <button
                     type="button"
                     data-testid="choose-female-nusrat"
@@ -268,9 +300,7 @@ interface PlazaAgent {
                       <div class="font-display text-lg font-bold text-slate-900 group-hover:text-emerald-700">
                         ♀ Female (Nusrat)
                       </div>
-                      <div class="text-xs text-slate-500">
-                        Cheerful classic starter · Customize everything
-                      </div>
+                      <div class="text-xs text-slate-500">Cheerful starter Mii</div>
                     </div>
                   </button>
                 </div>
@@ -278,85 +308,117 @@ interface PlazaAgent {
             </div>
           }
 
-          <!-- AUTONOMOUS WALKING MIIS ON THE PLAZA LAND -->
+          <!-- AUTONOMOUS WALKING / SLEEPING MIIS ON PLAZA LAND -->
           @if (!store.showCreateChooser()) {
             @for (item of store.plazaRoster(); track item.id) {
               @let pos = getAgent(item.id);
-              <div
-                class="absolute -translate-x-1/2 -translate-y-full transition-[left,top] duration-700 ease-linear"
-                [style.left.%]="pos.x"
-                [style.top.%]="pos.y"
-                [style.zIndex]="Math.round(pos.y * 10)"
-              >
-                <!-- Speech Bubble above walking Mii -->
-                @if (pos.bubble) {
-                  <div class="anim-bubble-pop mb-1 mx-auto max-w-[175px] px-2.5 py-1 rounded-xl bg-white shadow-md border border-slate-200 text-[11px] font-semibold text-slate-800 text-center whitespace-nowrap truncate">
-                    {{ pos.bubble }}
-                  </div>
-                }
-
-                <button
-                  type="button"
-                  (pointerdown)="startDragMii(item.id, $event)"
-                  (click)="inspectMii(item)"
-                  [attr.aria-label]="'Interact with ' + item.name"
-                  class="group relative flex flex-col items-center cursor-grab active:cursor-grabbing focus:outline-none"
+              @let isDragging = draggingId === item.id;
+              @if (!pos.inHouse) {
+                <div
+                  class="absolute -translate-x-1/2 -translate-y-full transition-[left,top] duration-700 ease-linear"
+                  [style.left.%]="pos.x"
+                  [style.top.%]="pos.y"
+                  [style.zIndex]="Math.round(pos.y * 10)"
                 >
-                  <div
-                    class="w-24 h-32 sm:w-28 sm:h-36 transition-transform duration-300"
-                    [style.transform]="pos.facingLeft ? 'scaleX(-1)' : 'scaleX(1)'"
-                    [class.anim-plaza-walk]="pos.walking && !store.plazaPartyMode()"
+                  <!-- Speech Bubble or Sleepy Zzz or Baby Crying Screams -->
+                  @if (isDragging && item.isBaby) {
+                    <div class="anim-bubble-pop mb-1 mx-auto max-w-[280px] px-3 py-1.5 rounded-xl bg-rose-600 text-white shadow-2xl text-[12px] font-black text-center whitespace-nowrap animate-bounce">
+                      WAAAAAaaaaaaaaaaaaaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAaa!!!!!!!!!!! 😭🍼
+                    </div>
+                  } @else if (isDragging) {
+                    <div class="anim-bubble-pop mb-1 mx-auto max-w-[190px] px-2.5 py-1 rounded-xl bg-rose-500 text-white shadow-lg text-[11px] font-bold text-center whitespace-nowrap">
+                      Eeeek! Acrophobia! 😱
+                    </div>
+                  } @else if (store.isNight()) {
+                    <div class="anim-bubble-pop mb-1 mx-auto px-2 py-0.5 rounded-lg bg-slate-800 text-indigo-200 shadow-md text-[10px] font-semibold text-center">
+                      😴 Zzz...
+                    </div>
+                  } @else if (pos.bubble) {
+                    <div class="anim-bubble-pop mb-1 mx-auto max-w-[175px] px-2.5 py-1 rounded-xl bg-white shadow-md border border-slate-200 text-[11px] font-semibold text-slate-800 text-center whitespace-nowrap truncate">
+                      {{ pos.bubble }}
+                    </div>
+                  }
+
+                  <button
+                    type="button"
+                    (pointerdown)="startDragMii(item.id, item.isBaby, $event)"
+                    (click)="inspectMii(item)"
+                    [attr.aria-label]="'Interact with ' + item.name"
+                    class="group relative flex flex-col items-center cursor-grab active:cursor-grabbing focus:outline-none"
                   >
-                    <app-trii-avatar
-                      [character]="item"
-                      [reaction]="store.plazaPartyMode() ? 'dance' : null"
-                      [animateIdle]="false"
-                    />
-                  </div>
-                  <span
-                    class="-mt-2 px-2 py-0.5 rounded-lg bg-white/95 border border-slate-200 shadow-xs text-[11px] font-bold text-slate-800 flex items-center gap-1"
-                  >
-                    <span class="w-2 h-2 rounded-full" [style.backgroundColor]="favHex(item.favoriteColorId)"></span>
-                    <span>{{ item.name }}</span>
-                    @if (item.friendIds && item.friendIds.length > 0) {
-                      <span class="text-[10px] text-rose-500 font-bold flex items-center gap-0.5 ml-0.5" title="Friends">
-                        <mat-icon class="!text-[11px] !w-[11px] !h-[11px] text-rose-500">favorite</mat-icon>
-                        <span>{{ item.friendIds.length }}</span>
-                      </span>
+                    <!-- Acrophobia Ground Shadow -->
+                    @if (isDragging) {
+                      <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-16 h-3 bg-slate-900/30 rounded-full blur-xs pointer-events-none scale-50"></div>
                     }
-                  </span>
-                </button>
-              </div>
+
+                    <div
+                      class="w-24 h-32 sm:w-28 sm:h-36 transition-transform duration-300"
+                      [class.anim-acrophobia]="isDragging"
+                      [class.anim-plaza-walk]="!isDragging && !store.isNight() && pos.walking"
+                      [style.transform]="pos.facingLeft ? 'scaleX(-1)' : 'scaleX(1)'"
+                    >
+                      <app-trii-avatar
+                        [character]="item"
+                        [expression]="isDragging ? 'surprised' : (store.isNight() ? 'sleepy' : (store.plazaPartyMode() ? 'laugh' : 'auto'))"
+                        [reaction]="store.plazaPartyMode() ? 'dance' : null"
+                        [animateIdle]="false"
+                      />
+                    </div>
+                    <span
+                      class="-mt-2 px-2 py-0.5 rounded-lg bg-white/95 border border-slate-200 shadow-xs text-[11px] font-bold text-slate-800 flex items-center gap-1"
+                    >
+                      <span class="w-2 h-2 rounded-full" [style.backgroundColor]="favHex(item.favoriteColorId)"></span>
+                      <span>{{ item.name }}</span>
+                      @if (item.relationshipStatus === 'married') {
+                        <span class="text-[10px] text-amber-600 font-bold" title="Married">💍</span>
+                      } @else if (item.relationshipStatus === 'dating') {
+                        <span class="text-[10px] text-rose-500 font-bold" title="Dating">💕</span>
+                      }
+                    </span>
+                  </button>
+                </div>
+              }
             }
           }
 
           <!-- Selected Resident Dock Card -->
           @if (selectedResident(); as resident) {
-            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,470px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,500px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <app-trii-flag [code]="resident.regionCode" sizeClass="w-7 h-5" />
                 <div class="min-w-0">
                   <div class="font-display text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
                     <span>{{ resident.name }}</span>
-                    @if (resident.friendIds && resident.friendIds.length > 0) {
-                      <span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shrink-0">
-                        <mat-icon class="!text-[10px] !w-[10px] !h-[10px]">favorite</mat-icon>
-                        <span>{{ resident.friendIds.length }} {{ resident.friendIds.length === 1 ? 'Friend' : 'Friends' }}</span>
+                    @if (resident.houseNumber) {
+                      <span class="px-1.5 py-0.2 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                        House #{{ resident.houseNumber }}
                       </span>
                     }
                   </div>
-                  <div class="text-[11px] text-slate-500 truncate">{{ resident.gender }} · {{ regionName(resident.regionCode) }}</div>
+                  <div class="text-[11px] text-slate-500 truncate">
+                    {{ resident.relationshipStatus }} · {{ resident.gender }}
+                  </div>
                 </div>
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                @if (resident.relationshipStatus !== 'married') {
+                  <button
+                    type="button"
+                    (click)="proposeMarriageModal(resident)"
+                    class="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
+                  >
+                    <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">favorite</mat-icon>
+                    <span>Marry</span>
+                  </button>
+                }
                 <button
                   type="button"
-                  (click)="mingleResident(resident)"
-                  class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
+                  (click)="openHouseForNumber(resident.houseNumber || 1)"
+                  class="px-2.5 py-1.5 rounded-xl bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100 flex items-center gap-1 cursor-pointer"
                 >
-                  <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">favorite</mat-icon>
-                  <span>Mingle</span>
+                  <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">home</mat-icon>
+                  <span>Home</span>
                 </button>
                 <button
                   type="button"
@@ -372,19 +434,192 @@ interface PlazaAgent {
                 >
                   Edit
                 </button>
-                <button
-                  type="button"
-                  (click)="removeResident(resident.id)"
-                  [attr.aria-label]="'Remove ' + resident.name"
-                  class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
-                >
-                  <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">delete_outline</mat-icon>
-                </button>
               </div>
             </div>
           }
         </div>
       </div>
+
+      <!-- HOUSE INTERIOR MODAL (Contains Furniture, Interior, and Resident Miis) -->
+      @if (store.houseModalResident(); as houseResident) {
+        <div
+          role="dialog"
+          aria-modal="true"
+          class="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs"
+          (click)="onHouseModalBackdrop($event)"
+          (keydown.escape)="store.closeHouse()"
+          tabindex="0"
+        >
+          <div class="w-full max-w-xl bg-gradient-to-b from-amber-50 to-amber-100 dark:from-slate-900 dark:to-slate-950 rounded-3xl shadow-2xl border-4 border-amber-300 dark:border-slate-800 overflow-hidden flex flex-col">
+            <!-- Room Header & Wallpaper -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-amber-200 dark:border-slate-800 bg-amber-200/80 dark:bg-slate-800">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-600 text-white flex items-center justify-center shadow-xs">
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">weekend</mat-icon>
+                </div>
+                <div>
+                  <h3 class="font-display text-base font-bold text-slate-900 dark:text-white">
+                    House #{{ houseResident.houseNumber || 1 }} Cozy Interior
+                  </h3>
+                  <p class="text-xs text-slate-600 dark:text-slate-400">Tomodachi Life Room with Furniture &amp; Residents</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="store.closeHouse()"
+                class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+              >
+                <mat-icon class="!text-[18px]">close</mat-icon>
+              </button>
+            </div>
+
+            <!-- Room Interior Scene with Furniture (Bed, Lamp, Table, Window, Rug) -->
+            <div class="relative p-6 flex flex-col gap-6 min-h-[320px] bg-gradient-to-b from-amber-50/50 to-amber-100/60 dark:from-slate-900 dark:to-slate-900">
+              <!-- Background Room Furniture Wallpaper -->
+              <div class="absolute top-4 left-6 w-20 h-24 bg-sky-200 dark:bg-sky-950 rounded-lg border-4 border-amber-300 dark:border-slate-700 shadow-inner flex items-center justify-center opacity-80" aria-hidden="true">
+                <div class="w-full h-0.5 bg-amber-400"></div>
+                <div class="absolute h-full w-0.5 bg-amber-400"></div>
+              </div>
+              <div class="absolute top-6 right-8 w-16 h-28 bg-amber-200 dark:bg-slate-800 rounded-t-xl border-4 border-amber-300 dark:border-slate-700 flex flex-col items-center justify-end p-2 opacity-90" aria-hidden="true">
+                <div class="w-8 h-12 bg-amber-400 rounded-t-lg"></div>
+              </div>
+
+              <div class="relative z-10 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-400">
+                Residents chilling in Living Room:
+              </div>
+
+              <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                @for (resident of getResidentsInHouse(houseResident.houseNumber || 1); track resident.id) {
+                  <div class="p-4 rounded-2xl bg-white/95 dark:bg-slate-800/90 border-2 border-amber-200 dark:border-slate-700 shadow-lg flex items-center gap-4">
+                    <div class="w-16 h-20 shrink-0">
+                      <app-trii-avatar [character]="resident" [animateIdle]="true" [showShadow]="false" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="font-display font-bold text-sm text-slate-900 dark:text-white truncate">{{ resident.name }}</div>
+                      <div class="text-[11px] text-slate-500 capitalize">{{ resident.relationshipStatus }}</div>
+                      @if (resident.isBaby) {
+                        <span class="inline-block mt-1 px-1.5 py-0.2 rounded bg-pink-100 text-pink-800 text-[10px] font-bold">Baby 🍼</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <!-- Room Rug & Table Furniture -->
+              <div class="absolute bottom-4 left-1/2 -translate-x-1/2 w-3/4 h-12 bg-amber-200/80 dark:bg-slate-800/80 rounded-full blur-[1px]" aria-hidden="true"></div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="px-6 py-3 bg-amber-100 dark:bg-slate-800 border-t border-amber-200 dark:border-slate-700 flex justify-end gap-2">
+              @if (houseResident.spouseId) {
+                <button
+                  type="button"
+                  (click)="openHospitalForBaby()"
+                  class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <mat-icon class="!text-[16px]">child_friendly</mat-icon>
+                  <span>Have Baby in Hospital NICU 🍼</span>
+                </button>
+              }
+              <button
+                type="button"
+                (click)="store.closeHouse()"
+                class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+              >
+                Close Room
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- HOSPITAL NICU MODAL -->
+      @if (store.hospitalOpen()) {
+        <div
+          role="dialog"
+          aria-modal="true"
+          class="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs"
+          (click)="onHospitalModalBackdrop($event)"
+          (keydown.escape)="store.closeHospital()"
+          tabindex="0"
+        >
+          <div class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-rose-50/80 dark:bg-slate-800">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">local_hospital</mat-icon>
+                </div>
+                <div>
+                  <h3 class="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Plaza Hospital &amp; NICU Nursery
+                  </h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Newborn Baby Care &amp; Maternity Ward</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="store.closeHospital()"
+                class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+              >
+                <mat-icon class="!text-[18px]">close</mat-icon>
+              </button>
+            </div>
+
+            <div class="p-6 flex flex-col gap-4 max-h-[70vh] overflow-y-auto">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Babies in NICU Incubators:</div>
+              @if (nicuBabies.length === 0) {
+                <div class="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800 text-center text-slate-500 text-sm">
+                  No babies in the NICU right now. Marry a couple in Plaza to have a newborn baby! 🍼
+                </div>
+              } @else {
+                <div class="flex flex-col gap-3">
+                  @for (baby of nicuBabies; track baby.id) {
+                    <div class="p-4 rounded-2xl bg-rose-50/60 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3">
+                        <div class="w-14 h-18">
+                          <app-trii-avatar [character]="baby" [animateIdle]="false" [showShadow]="false" />
+                        </div>
+                        <div>
+                          <div class="font-display font-bold text-sm text-slate-900 dark:text-white">{{ baby.name }}</div>
+                          <div class="text-[11px] text-slate-500">Born: {{ baby.babyBirthDate }}</div>
+                          <div class="text-[10px] text-rose-600 font-semibold mt-0.5">❤️ Vitals Stable · Incubator Active</div>
+                        </div>
+                      </div>
+                      <div class="flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          (click)="store.dischargeBaby(baby.id)"
+                          class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Discharge Home 🏡
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (marriedCouples.length > 0) {
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+                  <div class="text-xs font-bold text-slate-700 dark:text-slate-300">Married Couples Ready for Baby:</div>
+                  <div class="flex flex-wrap gap-2">
+                    @for (couple of marriedCouples; track couple.idA) {
+                      <button
+                        type="button"
+                        (click)="birthBabyForCouple(couple.idA, couple.idB)"
+                        class="px-3 py-2 rounded-xl bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <mat-icon class="!text-[16px]">child_friendly</mat-icon>
+                        <span>Baby for {{ couple.nameA }} &amp; {{ couple.nameB }} 🍼</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
     }
   `,
 })
@@ -396,6 +631,7 @@ export class PlazaModal implements OnInit, OnDestroy {
 
   protected readonly agents = signal<Record<string, PlazaAgent>>({});
   protected readonly selectedResidentId = signal<string | null>(null);
+  protected draggingId: string | null = null;
 
   protected readonly selectedResident = computed(() => {
     const id = this.selectedResidentId();
@@ -403,8 +639,40 @@ export class PlazaModal implements OnInit, OnDestroy {
     return this.store.plazaRoster().find((m) => m.id === id) ?? null;
   });
 
+  protected get uniqueHouses(): number[] {
+    const roster = this.store.plazaRoster();
+    const set = new Set<number>();
+    roster.forEach((m) => set.add(m.houseNumber || 1));
+    return Array.from(set).sort((a, b) => a - b);
+  }
+
+  protected get nicuBabies(): TriiCharacter[] {
+    return this.store.plazaRoster().filter((m) => m.isBaby && m.inNicu);
+  }
+
+  protected get nicuBabiesCount(): number {
+    return this.nicuBabies.length;
+  }
+
+  protected get marriedCouples(): { idA: string; idB: string; nameA: string; nameB: string }[] {
+    const roster = this.store.plazaRoster();
+    const couples: { idA: string; idB: string; nameA: string; nameB: string }[] = [];
+    const seen = new Set<string>();
+
+    for (const m of roster) {
+      if (m.relationshipStatus === 'married' && m.spouseId && !seen.has(m.id) && !seen.has(m.spouseId)) {
+        const spouse = roster.find((s) => s.id === m.spouseId);
+        if (spouse) {
+          seen.add(m.id);
+          seen.add(spouse.id);
+          couples.push({ idA: m.id, idB: spouse.id, nameA: m.name, nameB: spouse.name });
+        }
+      }
+    }
+    return couples;
+  }
+
   private wanderTimer: ReturnType<typeof setInterval> | null = null;
-  private draggingId: string | null = null;
 
   constructor() {
     effect(() => {
@@ -427,6 +695,7 @@ export class PlazaModal implements OnInit, OnDestroy {
               facingLeft: idx % 2 === 1,
               walking: false,
               bubble: null,
+              inHouse: false,
             };
           }
         });
@@ -448,6 +717,10 @@ export class PlazaModal implements OnInit, OnDestroy {
   protected handleEscape(): void {
     if (this.store.showCreateChooser()) {
       this.store.closeCreateChooser();
+    } else if (this.store.hospitalOpen()) {
+      this.store.closeHospital();
+    } else if (this.store.houseModalResident()) {
+      this.store.closeHouse();
     } else if (this.store.plazaRoster().length > 0) {
       this.store.closePlaza();
     }
@@ -464,6 +737,7 @@ export class PlazaModal implements OnInit, OnDestroy {
         facingLeft: false,
         walking: false,
         bubble: null,
+        inHouse: false,
       }
     );
   }
@@ -485,15 +759,21 @@ export class PlazaModal implements OnInit, OnDestroy {
           ty: y,
           walking: false,
           facingLeft: false,
-          bubble: 'Ready!',
+          bubble: storeNightBubble(this.store.isNight()),
+          inHouse: false,
         };
       });
       return next;
     });
   }
 
-  protected startDragMii(id: string, event: PointerEvent): void {
+  protected startDragMii(id: string, isBaby = false, event: PointerEvent): void {
     this.draggingId = id;
+    if (isBaby) {
+      this.store.playBabyCryAudio();
+    } else {
+      this.store.speakText('Eeeek! Acrophobia!');
+    }
     event.stopPropagation();
   }
 
@@ -506,89 +786,34 @@ export class PlazaModal implements OnInit, OnDestroy {
     const id = this.draggingId;
     this.agents.update((cur) => ({
       ...cur,
-      [id]: { ...(cur[id] ?? this.getAgent(id)), x, y, tx: x, ty: y, walking: false },
+      [id]: { ...(cur[id] ?? this.getAgent(id)), x, y, tx: x, ty: y, walking: false, inHouse: false },
     }));
   }
 
-  protected onLawnPointerUp(): void {
+  protected onLawnPointerUp(event: PointerEvent): void {
     if (this.draggingId) {
-      const draggedId = this.draggingId;
-      const draggedAgent = this.agents()[draggedId];
-      if (draggedAgent) {
-        // Check proximity to another Mii on lawn for drag-and-drop mingle
-        const roster = this.store.plazaRoster();
-        const other = roster.find((m) => {
-          if (m.id === draggedId) return false;
-          const otherAgent = this.agents()[m.id];
-          if (!otherAgent) return false;
-          const dx = draggedAgent.x - otherAgent.x;
-          const dy = draggedAgent.y - otherAgent.y;
-          return Math.hypot(dx, dy) < 13;
-        });
-
-        if (other) {
-          this.mingleSpecificPair(draggedId, other.id);
+      const targetEl = document.elementFromPoint(event.clientX, event.clientY);
+      const houseEl = targetEl?.closest('[data-house-num]') as HTMLElement | null;
+      if (houseEl) {
+        const houseNumStr = houseEl.getAttribute('data-house-num');
+        if (houseNumStr) {
+          const houseNum = parseInt(houseNumStr, 10);
+          const roster = this.store.plazaRoster();
+          const draggedMii = roster.find((m) => m.id === this.draggingId);
+          if (draggedMii) {
+            const updated = roster.map((m) => (m.id === draggedMii.id ? { ...m, houseNumber: houseNum } : m));
+            this.store.plazaRoster.set(updated);
+            this.agents.update((cur) => ({
+              ...cur,
+              [draggedMii.id]: { ...(cur[draggedMii.id] ?? this.getAgent(draggedMii.id)), inHouse: true },
+            }));
+            this.store.playChimeAudio();
+            this.store.showBanner(`${draggedMii.name} went inside House #${houseNum}! 🏡`);
+          }
         }
       }
     }
     this.draggingId = null;
-  }
-
-  protected mingleSpecificPair(idA: string, idB: string): void {
-    const roster = this.store.plazaRoster();
-    const miiA = roster.find((m) => m.id === idA);
-    const miiB = roster.find((m) => m.id === idB);
-    if (!miiA || !miiB || idA === idB) return;
-
-    // Move both towards each other in the cobblestone courtyard
-    this.agents.update((cur) => ({
-      ...cur,
-      [idA]: {
-        ...(cur[idA] ?? this.getAgent(idA)),
-        x: 45,
-        y: 60,
-        tx: 45,
-        ty: 60,
-        facingLeft: false,
-        walking: true,
-      },
-      [idB]: {
-        ...(cur[idB] ?? this.getAgent(idB)),
-        x: 55,
-        y: 60,
-        tx: 55,
-        ty: 60,
-        facingLeft: true,
-        walking: true,
-      },
-    }));
-
-    setTimeout(() => {
-      this.agents.update((cur) => ({
-        ...cur,
-        [idA]: {
-          ...(cur[idA] ?? this.getAgent(idA)),
-          walking: false,
-          bubble: `Hi ${miiB.name}! 💖`,
-        },
-        [idB]: {
-          ...(cur[idB] ?? this.getAgent(idB)),
-          walking: false,
-          bubble: `Best buddies! 🌟`,
-        },
-      }));
-
-      this.store.makePlazaFriends(idA, idB);
-      this.store.speakText('Best friends forever!');
-
-      setTimeout(() => {
-        this.agents.update((cur) => ({
-          ...cur,
-          [idA]: cur[idA] ? { ...cur[idA], bubble: null } : cur[idA],
-          [idB]: cur[idB] ? { ...cur[idB], bubble: null } : cur[idB],
-        }));
-      }, 3400);
-    }, 700);
   }
 
   protected mingleRandomPair(): void {
@@ -598,41 +823,48 @@ export class PlazaModal implements OnInit, OnDestroy {
       roster = this.store.plazaRoster();
     }
     if (roster.length < 2) return;
-
-    // Find two Miis that are not yet friends if possible
-    let pair: [string, string] | null = null;
-    for (let i = 0; i < roster.length; i++) {
-      for (let j = i + 1; j < roster.length; j++) {
-        const a = roster[i];
-        const b = roster[j];
-        if (!a.friendIds?.includes(b.id)) {
-          pair = [a.id, b.id];
-          break;
-        }
-      }
-      if (pair) break;
-    }
-
-    if (!pair) {
-      pair = [roster[0].id, roster[1].id];
-    }
-
-    this.mingleSpecificPair(pair[0], pair[1]);
+    const a = roster[0];
+    const b = roster[1];
+    this.store.triggerLoveConfession(a.id, b.id);
   }
 
-  protected mingleResident(resident: TriiCharacter): void {
-    let roster = this.store.plazaRoster();
-    if (roster.length < 2) {
-      this.store.spawnVisitorToPlaza();
-      roster = this.store.plazaRoster();
+  protected proposeMarriageModal(resident: TriiCharacter): void {
+    if (!resident.spouseId && resident.crushId) {
+      this.store.triggerMarriage(resident.id, resident.crushId);
+    } else {
+      const roster = this.store.plazaRoster();
+      const other = roster.find((m) => m.id !== resident.id && m.relationshipStatus !== 'married');
+      if (other) {
+        this.store.triggerMarriage(resident.id, other.id);
+      } else {
+        this.store.showBanner('No eligible Mii available for marriage!');
+      }
     }
+  }
 
-    const others = roster.filter((m) => m.id !== resident.id);
-    if (others.length === 0) return;
+  protected openHouseForNumber(houseNum: number): void {
+    const roster = this.store.plazaRoster();
+    const res = roster.find((m) => (m.houseNumber || 1) === houseNum) ?? roster[0];
+    if (res) {
+      this.store.openHouse(res);
+    }
+  }
 
-    const notYetFriend = others.find((m) => !resident.friendIds?.includes(m.id));
-    const target = notYetFriend ?? others[0];
-    this.mingleSpecificPair(resident.id, target.id);
+  protected getResidentsInHouse(houseNum: number): TriiCharacter[] {
+    return this.store.plazaRoster().filter((m) => (m.houseNumber || 1) === houseNum);
+  }
+
+  protected getHouseResidentsCount(houseNum: number): number {
+    return this.getResidentsInHouse(houseNum).length;
+  }
+
+  protected openHospitalForBaby(): void {
+    this.store.closeHouse();
+    this.store.openHospital();
+  }
+
+  protected birthBabyForCouple(idA: string, idB: string): void {
+    this.store.birthBabyInNicu(idA, idB);
   }
 
   protected inspectMii(char: TriiCharacter): void {
@@ -659,17 +891,15 @@ export class PlazaModal implements OnInit, OnDestroy {
     this.store.loadFromPlaza(char);
   }
 
-  protected removeResident(id: string): void {
-    this.selectedResidentId.set(null);
-    this.store.deleteFromPlaza(id);
+  protected onHouseModalBackdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.store.closeHouse();
+    }
   }
 
-  protected async onImportCti(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      await this.store.importCarryTriiFile(file);
-      input.value = '';
+  protected onHospitalModalBackdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.store.closeHospital();
     }
   }
 
@@ -677,19 +907,20 @@ export class PlazaModal implements OnInit, OnDestroy {
     return getFavoriteColorSwatch(id).hex;
   }
 
-  protected regionName(code: TriiRegionCode): string {
-    return TRII_REGIONS[code]?.name ?? code;
-  }
-
   private stepWander(): void {
     if (!this.store.plazaOpen() || this.store.plazaRoster().length === 0 || this.draggingId) {
       return;
     }
+    const night = this.store.isNight();
     this.agents.update((cur) => {
       const next = { ...cur };
       for (const id of Object.keys(next)) {
+        if (night) {
+          next[id] = { ...next[id], inHouse: true, walking: false };
+          continue;
+        }
         if (Math.random() > 0.55) {
-          next[id] = { ...next[id], walking: false };
+          next[id] = { ...next[id], walking: false, inHouse: false };
           continue;
         }
         const nx = Math.max(12, Math.min(88, next[id].x + (Math.random() - 0.5) * 22));
@@ -702,9 +933,14 @@ export class PlazaModal implements OnInit, OnDestroy {
           tx: nx,
           ty: ny,
           walking: true,
+          inHouse: false,
         };
       }
       return next;
     });
   }
+}
+
+function storeNightBubble(isNight: boolean): string {
+  return isNight ? 'Going home to sleep! 🌙' : 'Gathered!';
 }
