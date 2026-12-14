@@ -173,31 +173,29 @@ export class TriiAudio {
    * Human-Sounded Formant TTS (Tomodachi Life vocal tract synthesis via Web Audio API)
    * Synthesizes F1/F2/F3 vocal tract resonances + pitch contour + breath noise + vibrato.
    */
-  private parseSyllables(text: string): { vowel: string; consonant: boolean; question: boolean }[] {
+  private parseSyllables(text: string): { vowel: string; consonant: string; question: boolean }[] {
     const clean = text.replace(/[^a-zA-Z0-9\s!?.,'-]/g, '').trim();
     if (!clean) return [];
 
-    const words = clean.split(/\s+/).slice(0, 12);
-    const syllables: { vowel: string; consonant: boolean; question: boolean }[] = [];
+    const words = clean.split(/\s+/).slice(0, 16);
+    const syllables: { vowel: string; consonant: string; question: boolean }[] = [];
     const isQuestion = clean.endsWith('?');
 
     for (const word of words) {
       const lower = word.toLowerCase();
-      const matches = lower.match(/[bcdfghjklmnpqrstvwxyz]*[aeiouy]+/g);
-      if (matches && matches.length > 0) {
-        for (const chunk of matches.slice(0, 4)) {
-          const vMatch = chunk.match(/[aeiou]/);
-          const vowel = vMatch ? vMatch[0] : 'a';
-          syllables.push({
-            vowel,
-            consonant: /^[bcdfghjklmnpqrstvwxyz]/.test(chunk),
-            question: isQuestion,
-          });
-        }
-      } else {
-        syllables.push({ vowel: 'a', consonant: true, question: isQuestion });
+      const regex = /([bcdfghjklmnpqrstvwxyz]*)([aeiouy]+)/g;
+      let match;
+      while ((match = regex.exec(lower)) !== null && syllables.length < 20) {
+        const cons = match[1] || '';
+        const vowGroup = match[2] || 'a';
+        const vowel = /[aeiou]/.test(vowGroup) ? vowGroup[0] : 'a';
+        syllables.push({
+          vowel,
+          consonant: cons.slice(-1) || '',
+          question: isQuestion,
+        });
       }
-      if (syllables.length >= 18) break;
+      if (syllables.length >= 20) break;
     }
     return syllables;
   }
@@ -205,7 +203,7 @@ export class TriiAudio {
   private renderSpeechNodes(
     ctx: BaseAudioContext,
     destination: AudioNode,
-    syllables: { vowel: string; consonant: boolean; question: boolean }[],
+    syllables: { vowel: string; consonant: string; question: boolean }[],
     voice: TriiVoiceSettings,
     startOffset: number
   ): void {
@@ -301,7 +299,7 @@ export class TriiAudio {
       master.connect(destination);
 
       if (syl.consonant) {
-        const bufferSize = Math.floor(ctx.sampleRate * 0.024);
+        const bufferSize = Math.floor(ctx.sampleRate * 0.032);
         const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
         const data = noiseBuf.getChannelData(0);
         for (let i = 0; i < bufferSize; i++) {
@@ -311,11 +309,19 @@ export class TriiAudio {
         noise.buffer = noiseBuf;
         const hp = ctx.createBiquadFilter();
         hp.type = 'bandpass';
-        hp.frequency.setValueAtTime(2800, cursor);
-        hp.Q.setValueAtTime(1.5, cursor);
+        // Consonantal frequency mapping
+        let burstFreq = 2800;
+        if ('sfc'.includes(syl.consonant)) burstFreq = 5200;
+        else if ('pb'.includes(syl.consonant)) burstFreq = 450;
+        else if ('td'.includes(syl.consonant)) burstFreq = 3200;
+        else if ('kg'.includes(syl.consonant)) burstFreq = 1800;
+        else if ('mn'.includes(syl.consonant)) burstFreq = 900;
+
+        hp.frequency.setValueAtTime(burstFreq, cursor);
+        hp.Q.setValueAtTime(2.0, cursor);
         const ng = ctx.createGain();
-        ng.gain.setValueAtTime(0.055, cursor);
-        ng.gain.exponentialRampToValueAtTime(0.001, cursor + 0.024);
+        ng.gain.setValueAtTime(0.065, cursor);
+        ng.gain.exponentialRampToValueAtTime(0.001, cursor + 0.032);
         noise.connect(hp);
         hp.connect(ng);
         ng.connect(destination);

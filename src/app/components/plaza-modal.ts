@@ -114,6 +114,15 @@ interface PlazaAgent {
                 <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">favorite</mat-icon>
                 <span>Mingle</span>
               </button>
+
+              <button
+                type="button"
+                (click)="store.spawnVisitorToPlaza()"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
+              >
+                <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">auto_awesome</mat-icon>
+                <span>+ Visitor</span>
+              </button>
             }
 
             <button
@@ -322,8 +331,8 @@ interface PlazaAgent {
                 >
                   <!-- Speech Bubble or Sleepy Zzz or Baby Crying Screams -->
                   @if (isDragging && item.isBaby) {
-                    <div class="anim-bubble-pop mb-1 mx-auto max-w-[280px] px-3 py-1.5 rounded-xl bg-rose-600 text-white shadow-2xl text-[12px] font-black text-center whitespace-nowrap animate-bounce">
-                      WAAAAAaaaaaaaaaaaaaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAaa!!!!!!!!!!! 😭🍼
+                    <div class="anim-bubble-pop mb-1 mx-auto max-w-[190px] px-2.5 py-1 rounded-xl bg-rose-600 text-white shadow-2xl text-[11px] font-black text-center truncate animate-bounce">
+                      WAAAAAaa!! 😭🍼
                     </div>
                   } @else if (isDragging) {
                     <div class="anim-bubble-pop mb-1 mx-auto max-w-[190px] px-2.5 py-1 rounded-xl bg-rose-500 text-white shadow-lg text-[11px] font-bold text-center whitespace-nowrap">

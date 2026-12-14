@@ -265,6 +265,15 @@ import { TriiStore } from '../services/trii-store';
                   <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">menu_book</mat-icon>
                   <span>Download Mii Instructions (.txt)</span>
                 </button>
+
+                <button
+                  type="button"
+                  (click)="store.eraseAllSaveData()"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
+                >
+                  <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">delete_forever</mat-icon>
+                  <span>Erase Save Data</span>
+                </button>
               </div>
             </section>
           </div>

@@ -785,6 +785,26 @@ export class TriiStore {
     }
   }
 
+  async eraseAllSaveData(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const ok = window.confirm('Are you sure you want to erase all Mii save data from IndexedDB? This cannot be undone.');
+    if (!ok) return;
+
+    try {
+      const all = await idbLoadAllMiis();
+      for (const m of all) {
+        await idbDeleteMii(m.id);
+      }
+      this.plazaRoster.set([]);
+      this.historyState.set(createHistoryState({ ...DEFAULT_NUSRAT }));
+      this.audio.playChime();
+      this.showBanner('All Mii save data erased successfully.');
+      this.closeSettings();
+    } catch {
+      this.showBanner('Failed to erase save data.');
+    }
+  }
+
   async downloadFullBodyPng(): Promise<void> {
     this.audio.playShutter();
     const ok = await exportAvatarFullBodyPng(this.character());
