@@ -11,15 +11,21 @@ import {
   OUTFIT_OPTIONS,
   applyBoneDragDelta,
   areMiiFriends,
+  assignPlazaHouses,
   clampBoneRig,
   clampNumber,
+  confessLove,
+  createBabyMii,
   createHistoryState,
   createRandomTrii,
+  createRandomVoice,
   deserializeTrii,
+  dischargeBabyFromNicu,
   generateInfiniteName,
   getCategorySliders,
   getReactionGreeting,
   linkMiiFriends,
+  marryMiis,
   normalizeAngleDelta,
   pushHistory,
   redoHistory,
@@ -186,4 +192,57 @@ test('linkMiiFriends creates mutual Plaza friendships and cleans up on delete', 
   assert.equal(afterRemove.length, 1);
   assert.equal(areMiiFriends(afterRemove[0], 'm2'), false);
 });
+
+test('createRandomVoice generates varied parameters across pitch, speed, warmth, and vibrato', () => {
+  const vMale = createRandomVoice('Male', () => 0.5);
+  const vFem = createRandomVoice('Female', () => 0.5);
+  assert.ok(vMale.pitch < vFem.pitch);
+  assert.ok(vMale.speed >= 0.74 && vMale.speed <= 1.4);
+  assert.ok(vMale.warmth >= 0.76 && vMale.warmth <= 1.28);
+});
+
+test('confessLove and marryMiis advance Tomodachi Life relationships and pair houses', () => {
+  const tanvir = { ...DEFAULT_TANVIR, id: 't1', relationshipStatus: 'single' as const };
+  const nusrat = { ...DEFAULT_NUSRAT, id: 'n1', relationshipStatus: 'single' as const };
+
+  const romance = confessLove([tanvir, nusrat], 't1', 'n1');
+  assert.equal(romance.success, true);
+  assert.equal(romance.roster[0].relationshipStatus, 'dating');
+  assert.equal(romance.roster[0].crushId, 'n1');
+  assert.equal(romance.roster[1].relationshipStatus, 'dating');
+
+  const wedding = marryMiis(romance.roster, 't1', 'n1');
+  assert.equal(wedding.success, true);
+  assert.equal(wedding.roster[0].relationshipStatus, 'married');
+  assert.equal(wedding.roster[0].spouseId, 'n1');
+  assert.equal(wedding.roster[1].relationshipStatus, 'married');
+  assert.equal(wedding.roster[1].spouseId, 't1');
+  assert.equal(wedding.roster[0].houseNumber, wedding.roster[1].houseNumber);
+});
+
+test('createBabyMii and dischargeBabyFromNicu manage Hospital NICU nursery state', () => {
+  const dad = { ...DEFAULT_TANVIR, id: 't1', houseNumber: 3 };
+  const mom = { ...DEFAULT_NUSRAT, id: 'n1', houseNumber: 3 };
+  const baby = createBabyMii(dad, mom, 'Maya');
+
+  assert.equal(baby.name, 'Maya');
+  assert.equal(baby.isBaby, true);
+  assert.equal(baby.inNicu, true);
+  assert.equal(baby.bodyHeight, 0.85);
+  assert.deepEqual(baby.parentIds, ['t1', 'n1']);
+  assert.equal(baby.houseNumber, 3);
+
+  const discharged = dischargeBabyFromNicu([baby], baby.id);
+  assert.equal(discharged[0].inNicu, false);
+});
+
+test('assignPlazaHouses assigns unique house numbers and groups spouses/babies', () => {
+  const a = { ...DEFAULT_TANVIR, id: '1', spouseId: '2', relationshipStatus: 'married' as const };
+  const b = { ...DEFAULT_NUSRAT, id: '2', spouseId: '1', relationshipStatus: 'married' as const };
+  const c = { ...DEFAULT_NUSRAT, id: '3', relationshipStatus: 'single' as const };
+  const housed = assignPlazaHouses([a, b, c]);
+  assert.equal(housed[0].houseNumber, housed[1].houseNumber);
+  assert.notEqual(housed[0].houseNumber, housed[2].houseNumber);
+});
+
 

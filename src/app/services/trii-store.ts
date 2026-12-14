@@ -8,13 +8,23 @@ import {
 } from '../core/trii-binary';
 import { idbDeleteMii, idbLoadAllMiis, idbSaveMii } from '../core/trii-idb';
 import {
+  exportAvatarFacePng,
+  exportAvatarFullBodyPng,
+} from '../core/trii-export';
+import {
   InfiniteNameStyle,
+  assignPlazaHouses,
   clampBoneRig,
+  confessLove,
+  createBabyMii,
   createHistoryState,
   createRandomTrii,
+  createRandomVoice,
+  dischargeBabyFromNicu,
   generateInfiniteName,
   getReactionGreeting,
   linkMiiFriends,
+  marryMiis,
   pushHistory,
   redoHistory,
   removeFromPlazaRoster,
@@ -132,6 +142,9 @@ export class TriiStore {
 
   readonly boothOpen = signal<boolean>(false);
   readonly settingsOpen = signal<boolean>(false);
+  readonly utilitiesOpen = signal<boolean>(false);
+  readonly hospitalOpen = signal<boolean>(false);
+  readonly houseModalResident = signal<TriiCharacter | null>(null);
   readonly statusBanner = signal<string | null>(null);
 
   // Empty on startup — hydrated from IndexedDB on client!
@@ -531,8 +544,10 @@ export class TriiStore {
 
   spawnVisitorToPlaza(): void {
     const visitor = createRandomTrii(Date.now() + Math.floor(Math.random() * 99999));
-    const updated = upsertPlazaRoster(this.plazaRoster(), visitor);
-    this.plazaRoster.set(updated);
+    // Thoroughly randomize voice details for each visitor
+    visitor.voice = createRandomVoice(visitor.gender);
+    const withHouses = assignPlazaHouses([...this.plazaRoster(), visitor]);
+    this.plazaRoster.set(withHouses);
     void idbSaveMii(visitor);
     this.audio.playChime();
     this.showBanner(`${visitor.name} arrived in Trii Plaza!`);
@@ -706,6 +721,111 @@ export class TriiStore {
     URL.revokeObjectURL(url);
     this.audio.playChime();
     this.showBanner('Downloaded Geminii Trii Instructions (.txt)');
+  }
+
+  openUtilities(): void {
+    this.utilitiesOpen.set(true);
+    this.audio.playSelect();
+  }
+
+  closeUtilities(): void {
+    this.utilitiesOpen.set(false);
+  }
+
+  openHospital(): void {
+    this.hospitalOpen.set(true);
+    this.audio.playChime();
+  }
+
+  closeHospital(): void {
+    this.hospitalOpen.set(false);
+  }
+
+  openHouse(resident: TriiCharacter): void {
+    this.houseModalResident.set(resident);
+    this.audio.playSelect();
+  }
+
+  closeHouse(): void {
+    this.houseModalResident.set(null);
+  }
+
+  async downloadFullBodyPng(): Promise<void> {
+    this.audio.playShutter();
+    const ok = await exportAvatarFullBodyPng(this.character());
+    if (ok) this.showBanner(`Downloaded full-body PNG for "${this.character().name}"!`);
+  }
+
+  async downloadFacePng(): Promise<void> {
+    this.audio.playShutter();
+    const ok = await exportAvatarFacePng(this.character());
+    if (ok) this.showBanner(`Downloaded face portrait PNG for "${this.character().name}"!`);
+  }
+
+  async speakAndDownloadCurrentVoice(): Promise<void> {
+    const char = this.character();
+    const line = getReactionGreeting(char);
+    this.triggerReaction('wave', line);
+    const safeName = (char.name || 'mii').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    await this.audio.speakAndDownloadWav(line, char.voice, `${safeName}-voice.wav`);
+    this.showBanner(`Spoke & downloaded "${char.name}" voice audio (.wav)!`);
+  }
+
+  triggerLoveConfession(fromId: string, toId: string): boolean {
+    const { roster, success, message } = confessLove(this.plazaRoster(), fromId, toId);
+    if (success) {
+      this.plazaRoster.set(roster);
+      const a = roster.find((m) => m.id === fromId);
+      const b = roster.find((m) => m.id === toId);
+      if (a) void idbSaveMii(a);
+      if (b) void idbSaveMii(b);
+      this.audio.playChime();
+      this.showBanner(message);
+      return true;
+    }
+    this.showBanner(message);
+    return false;
+  }
+
+  triggerMarriage(idA: string, idB: string): boolean {
+    const { roster, success, message } = marryMiis(this.plazaRoster(), idA, idB);
+    if (success) {
+      const housed = assignPlazaHouses(roster);
+      this.plazaRoster.set(housed);
+      const a = housed.find((m) => m.id === idA);
+      const b = housed.find((m) => m.id === idB);
+      if (a) void idbSaveMii(a);
+      if (b) void idbSaveMii(b);
+      this.audio.playChime();
+      this.showBanner(message);
+      return true;
+    }
+    this.showBanner(message);
+    return false;
+  }
+
+  birthBabyInNicu(parentAId: string, parentBId: string, customName?: string): TriiCharacter | null {
+    const roster = this.plazaRoster();
+    const a = roster.find((m) => m.id === parentAId);
+    const b = roster.find((m) => m.id === parentBId);
+    if (!a || !b) return null;
+
+    const baby = createBabyMii(a, b, customName);
+    const updatedRoster = assignPlazaHouses([...roster, baby]);
+    this.plazaRoster.set(updatedRoster);
+    void idbSaveMii(baby);
+    this.audio.playChime();
+    this.showBanner(`Congratulations! Baby ${baby.name} was born in Plaza Hospital NICU! 🍼👶`);
+    return baby;
+  }
+
+  dischargeBaby(babyId: string): void {
+    const updated = dischargeBabyFromNicu(this.plazaRoster(), babyId);
+    this.plazaRoster.set(updated);
+    const baby = updated.find((m) => m.id === babyId);
+    if (baby) void idbSaveMii(baby);
+    this.audio.playChime();
+    this.showBanner(`${baby?.name || 'Baby'} is healthy & discharged home from NICU! 🏡`);
   }
 
   private handleGamepadAction(btn: ControllerButtonId): void {

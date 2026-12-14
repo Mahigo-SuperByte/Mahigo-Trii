@@ -32,6 +32,7 @@ import {
   TriiHistoryState,
   TriiRegionCode,
   TriiSliderSpec,
+  TriiVoiceSettings,
 } from './trii-types';
 
 export const FACE_SHAPE_OPTIONS: FaceShapeId[] = [
@@ -385,14 +386,12 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     headScale: Number((0.95 + rng() * 0.1).toFixed(2)),
     showShirtFlag: rng() > 0.35,
 
-    voice: {
-      pitch: Number((gender === 'Male' ? 0.8 + rng() * 0.25 : 1.05 + rng() * 0.35).toFixed(2)),
-      speed: Number((0.9 + rng() * 0.25).toFixed(2)),
-      warmth: Number((0.88 + rng() * 0.26).toFixed(2)),
-      vibrato: Number((0.15 + rng() * 0.45).toFixed(2)),
-    },
+    voice: createRandomVoice(gender, rng),
     rig: { ...DEFAULT_RIG },
     friendIds: [],
+    relationshipStatus: 'single',
+    isBaby: false,
+    inNicu: false,
   };
 }
 
@@ -498,6 +497,276 @@ export function linkMiiFriends(
     return m;
   });
   return { roster: nextRoster, newlyFriended: !already };
+}
+
+export function createRandomVoice(
+  gender?: TriiGender,
+  rng: () => number = Math.random
+): TriiVoiceSettings {
+  let pitch = 1.0;
+  if (gender === 'Male') {
+    pitch = Number((0.68 + rng() * 0.44).toFixed(2)); // 0.68 .. 1.12
+  } else if (gender === 'Female') {
+    pitch = Number((1.06 + rng() * 0.54).toFixed(2)); // 1.06 .. 1.60
+  } else {
+    pitch = Number((0.78 + rng() * 0.72).toFixed(2)); // 0.78 .. 1.50
+  }
+  const speed = Number((0.74 + rng() * 0.66).toFixed(2)); // 0.74 .. 1.40
+  const warmth = Number((0.76 + rng() * 0.52).toFixed(2)); // 0.76 .. 1.28
+  const vibrato = Number((rng() * 0.82).toFixed(2)); // 0.0 .. 0.82
+  return { pitch, speed, warmth, vibrato };
+}
+
+export function createBabyMii(
+  parentA: TriiCharacter,
+  parentB: TriiCharacter,
+  customName?: string,
+  seed = Date.now()
+): TriiCharacter {
+  const rng = createMulberry32(seed);
+  const babyGenders: TriiGender[] = ['Female', 'Male', 'Non-Binary'];
+  const gender = pick(babyGenders, rng);
+  const babyName = customName?.trim() || `${parentA.name.slice(0, 3)}${parentB.name.slice(-2)} Jr.`;
+  const skinColor = rng() > 0.5 ? parentA.skinColor : parentB.skinColor;
+  const hairColor = rng() > 0.5 ? parentA.hairColor : parentB.hairColor;
+  const eyeColor = rng() > 0.5 ? parentA.eyeColor : parentB.eyeColor;
+  const favColor = rng() > 0.5 ? parentA.favoriteColorId : parentB.favoriteColorId;
+  const regionCode = rng() > 0.5 ? parentA.regionCode : parentB.regionCode;
+
+  return {
+    ...DEFAULT_NUSRAT,
+    id: `trii-baby-${Math.floor(rng() * 900000 + 100000)}`,
+    name: babyName,
+    gender,
+    creator: `${parentA.name} & ${parentB.name}`,
+    regionCode,
+    catchphrase: 'Goo goo gaga! 🍼👶',
+
+    faceShape: 'round',
+    faceWidth: 1.05,
+    faceJaw: 0.95,
+    skinColor,
+    blushEnabled: true,
+    frecklesEnabled: rng() > 0.65,
+    beautyMarkEnabled: false,
+    dimplesEnabled: true,
+    facePaintDataUrl: null,
+
+    hairStyle: pick(['short-crop', 'top-bun', 'buzz-fade', 'twin-buns', 'bob-cut'] as const, rng),
+    hairColor,
+    hairFlip: false,
+    hairScale: 0.95,
+    hairY: 0,
+    headwear: rng() > 0.6 ? 'beanie' : 'none',
+
+    eyebrowStyle: 'soft-rounded',
+    eyebrowColor: hairColor,
+    eyebrowScale: 0.9,
+    eyebrowY: 0,
+    eyebrowSpacing: 0,
+    eyebrowTilt: 0,
+
+    eyeStyle: pick(['sparkly-lashes', 'cheerful-arc', 'round-curious', 'starry-anime'] as const, rng),
+    eyeColor,
+    eyeScale: 1.18,
+    eyeY: 0,
+    eyeSpacing: 1,
+    eyeTilt: 0,
+
+    noseStyle: 'small-dot',
+    noseScale: 0.85,
+    noseY: 0,
+
+    mouthStyle: pick(['open-smile', 'gentle-grin', 'sweet-pout', 'cat-smile'] as const, rng),
+    mouthColor: '#F472B6',
+    mouthScale: 0.95,
+    mouthWidth: 0.9,
+    mouthY: 0,
+
+    earStyle: 'compact-tuck',
+    earScale: 0.88,
+    earY: 0,
+    earrings: 'none',
+    earringsColor: '#E2E8F0',
+
+    facialHairStyle: 'none',
+    facialHairColor: hairColor,
+    facialHairScale: 1.0,
+    facialHairY: 0,
+
+    glassesStyle: 'none',
+    glassesColor: '#0F172A',
+    glassesScale: 1.0,
+    glassesY: 0,
+
+    outfitStyle: 'tunic-kurta',
+    favoriteColorId: favColor,
+    bodyHeight: 0.85,
+    bodyBuild: 0.85,
+    headScale: 1.14,
+    showShirtFlag: false,
+
+    voice: {
+      pitch: 1.58,
+      speed: 1.25,
+      warmth: 1.2,
+      vibrato: 0.15,
+    },
+    rig: { ...DEFAULT_RIG, hipY: -6 },
+    friendIds: [parentA.id, parentB.id],
+
+    // Tomodachi Life NICU & Family fields
+    relationshipStatus: 'single',
+    isBaby: true,
+    inNicu: true,
+    parentIds: [parentA.id, parentB.id],
+    babyBirthDate: new Date().toLocaleDateString(),
+    houseNumber: parentA.houseNumber ?? parentB.houseNumber ?? 1,
+  };
+}
+
+export function confessLove(
+  roster: TriiCharacter[],
+  fromId: string,
+  toId: string
+): { roster: TriiCharacter[]; success: boolean; message: string } {
+  const fromMii = roster.find((m) => m.id === fromId);
+  const toMii = roster.find((m) => m.id === toId);
+  if (!fromMii || !toMii || fromId === toId) {
+    return { roster, success: false, message: 'Invalid confession targets.' };
+  }
+  if (fromMii.relationshipStatus === 'married' || toMii.relationshipStatus === 'married') {
+    return { roster, success: false, message: 'One of the Miis is already happily married!' };
+  }
+
+  const nextRoster = roster.map((m) => {
+    if (m.id === fromId) {
+      const friends = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return {
+        ...m,
+        crushId: toId,
+        relationshipStatus: 'dating' as const,
+        friendIds: friends.includes(toId) ? friends : [...friends, toId],
+      };
+    }
+    if (m.id === toId) {
+      const friends = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return {
+        ...m,
+        crushId: fromId,
+        relationshipStatus: 'dating' as const,
+        friendIds: friends.includes(fromId) ? friends : [...friends, fromId],
+      };
+    }
+    return m;
+  });
+
+  return {
+    roster: nextRoster,
+    success: true,
+    message: `${fromMii.name} confessed feelings to ${toMii.name}! They are now Sweethearts! 💖`,
+  };
+}
+
+export function marryMiis(
+  roster: TriiCharacter[],
+  idA: string,
+  idB: string
+): { roster: TriiCharacter[]; success: boolean; message: string } {
+  const miiA = roster.find((m) => m.id === idA);
+  const miiB = roster.find((m) => m.id === idB);
+  if (!miiA || !miiB || idA === idB) {
+    return { roster, success: false, message: 'Invalid wedding couple.' };
+  }
+
+  const assignedHouse = miiA.houseNumber ?? miiB.houseNumber ?? Math.floor(Math.random() * 8) + 1;
+
+  const nextRoster = roster.map((m) => {
+    if (m.id === idA) {
+      const friends = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return {
+        ...m,
+        spouseId: idB,
+        crushId: idB,
+        relationshipStatus: 'married' as const,
+        houseNumber: assignedHouse,
+        friendIds: friends.includes(idB) ? friends : [...friends, idB],
+      };
+    }
+    if (m.id === idB) {
+      const friends = Array.isArray(m.friendIds) ? m.friendIds : [];
+      return {
+        ...m,
+        spouseId: idA,
+        crushId: idA,
+        relationshipStatus: 'married' as const,
+        houseNumber: assignedHouse,
+        friendIds: friends.includes(idA) ? friends : [...friends, idA],
+      };
+    }
+    return m;
+  });
+
+  return {
+    roster: nextRoster,
+    success: true,
+    message: `Wedding bells! 🔔💍 ${miiA.name} and ${miiB.name} are officially married!`,
+  };
+}
+
+export function dischargeBabyFromNicu(roster: TriiCharacter[], babyId: string): TriiCharacter[] {
+  return roster.map((m) => (m.id === babyId ? { ...m, inNicu: false } : m));
+}
+
+export function assignPlazaHouses(roster: TriiCharacter[]): TriiCharacter[] {
+  const houseThemes = ['cozy-wood', 'pastel-brick', 'modern-white', 'sunny-cottage'];
+  let nextHouse = 1;
+  const houseMap = new Map<string, { num: number; theme: string }>();
+
+  // 1. Respect pre-existing house numbers
+  for (const m of roster) {
+    if (m.houseNumber && !houseMap.has(m.id)) {
+      const theme = m.houseTheme ?? houseThemes[(m.houseNumber - 1) % houseThemes.length];
+      houseMap.set(m.id, { num: m.houseNumber, theme });
+      if (m.spouseId) houseMap.set(m.spouseId, { num: m.houseNumber, theme });
+      if (m.houseNumber >= nextHouse) nextHouse = m.houseNumber + 1;
+    }
+  }
+
+  // 2. Assign unassigned residents, pairing married couples and babies
+  for (const m of roster) {
+    if (houseMap.has(m.id)) continue;
+
+    if (m.isBaby && m.parentIds) {
+      const pId = m.parentIds.find((id) => houseMap.has(id));
+      if (pId) {
+        const parentHouse = houseMap.get(pId)!;
+        houseMap.set(m.id, parentHouse);
+        continue;
+      }
+    }
+
+    if (m.spouseId && houseMap.has(m.spouseId)) {
+      houseMap.set(m.id, houseMap.get(m.spouseId)!);
+      continue;
+    }
+
+    const assignedNum = nextHouse++;
+    const theme = houseThemes[(assignedNum - 1) % houseThemes.length];
+    houseMap.set(m.id, { num: assignedNum, theme });
+    if (m.spouseId) {
+      houseMap.set(m.spouseId, { num: assignedNum, theme });
+    }
+  }
+
+  return roster.map((m) => {
+    const info = houseMap.get(m.id) ?? { num: 1, theme: 'cozy-wood' };
+    return {
+      ...m,
+      houseNumber: info.num,
+      houseTheme: info.theme,
+    };
+  });
 }
 
 export function getSkinShade(hex: string): string {

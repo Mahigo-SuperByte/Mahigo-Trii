@@ -266,3 +266,88 @@ export async function exportBoothPhotoPng(
     rendered.revoke();
   }
 }
+
+export async function exportAvatarFullBodyPng(
+  character: TriiCharacter,
+  svgElementId = 'main-trii-avatar-svg'
+): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const rendered = await renderSvgToImage(svgElementId, 600, 840);
+  if (!rendered) return false;
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 840;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+
+    const fav = getFavoriteColorSwatch(character.favoriteColorId);
+    const grad = ctx.createRadialGradient(300, 775, 10, 300, 775, 180);
+    grad.addColorStop(0, fav.hex + '44');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 680, 600, 160);
+
+    ctx.drawImage(rendered.img, 0, 0, 600, 840);
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    const safeName = (character.name || 'trii').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `mii-${safeName}-fullbody.png`;
+    link.href = pngUrl;
+    link.click();
+    return true;
+  } finally {
+    rendered.revoke();
+  }
+}
+
+export async function exportAvatarFacePng(
+  character: TriiCharacter,
+  svgElementId = 'main-trii-avatar-svg'
+): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const rendered = await renderSvgToImage(svgElementId, 600, 840);
+  if (!rendered) return false;
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+
+    const fav = getFavoriteColorSwatch(character.favoriteColorId);
+    const bg = ctx.createRadialGradient(256, 256, 20, 256, 256, 280);
+    bg.addColorStop(0, '#FFFFFF');
+    bg.addColorStop(0.7, '#F1F5F9');
+    bg.addColorStop(1, fav.hex + '22');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(256, 256, 244, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.drawImage(rendered.img, 70, 20, 460, 460, 20, 20, 472, 472);
+    ctx.restore();
+
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = fav.hex;
+    ctx.beginPath();
+    ctx.arc(256, 256, 246, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    const safeName = (character.name || 'trii').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `mii-${safeName}-face.png`;
+    link.href = pngUrl;
+    link.click();
+    return true;
+  } finally {
+    rendered.revoke();
+  }
+}

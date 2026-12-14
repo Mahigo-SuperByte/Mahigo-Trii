@@ -215,6 +215,8 @@ export type BoothBackdropId =
   | 'starry-night'
   | 'arcade-sky';
 
+export type RelationshipStatus = 'single' | 'crush' | 'dating' | 'married';
+
 export interface TriiCharacter {
   id: string;
   name: string;
@@ -301,6 +303,17 @@ export interface TriiCharacter {
   voice: TriiVoiceSettings;
   rig: TriiBoneRig;
   friendIds?: string[];
+
+  // Tomodachi Life Social, Houses & Hospital NICU
+  relationshipStatus?: RelationshipStatus;
+  crushId?: string | null;
+  spouseId?: string | null;
+  houseNumber?: number;
+  houseTheme?: string;
+  isBaby?: boolean;
+  inNicu?: boolean;
+  parentIds?: [string, string];
+  babyBirthDate?: string;
 }
 
 export interface TriiSliderSpec {

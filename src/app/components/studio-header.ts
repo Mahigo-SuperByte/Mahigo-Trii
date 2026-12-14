@@ -140,6 +140,17 @@ import { TriiStore } from '../services/trii-store';
 
         <button
           type="button"
+          (click)="store.openUtilities()"
+          data-testid="open-utilities-btn"
+          title="One-Button Downloads & Voice Audio Export"
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-sky-50 text-sky-800 border border-sky-300 shadow-xs hover:bg-sky-100 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <mat-icon class="!text-[17px] !w-[17px] !h-[17px]">file_download</mat-icon>
+          <span>Utilities</span>
+        </button>
+
+        <button
+          type="button"
           (click)="exportCard.emit()"
           class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-900 text-white shadow-sm hover:bg-slate-800 transition-all whitespace-nowrap shrink-0 cursor-pointer"
         >

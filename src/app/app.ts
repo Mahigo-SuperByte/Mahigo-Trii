@@ -7,6 +7,7 @@ import { PlazaModal } from './components/plaza-modal';
 import { SettingsModal } from './components/settings-modal';
 import { StudioHeader } from './components/studio-header';
 import { TriiCursor } from './components/trii-cursor';
+import { UtilitiesModal } from './components/utilities-modal';
 import { exportTriiCardPng } from './core/trii-export';
 import { TriiAudio } from './services/trii-audio';
 import { TriiStore } from './services/trii-store';
@@ -21,6 +22,7 @@ import { TriiStore } from './services/trii-store';
     PlazaModal,
     GeminiBooth,
     SettingsModal,
+    UtilitiesModal,
     TriiCursor,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +50,10 @@ export class App {
     if (event.key === 'Escape') {
       if (this.store.boothOpen()) {
         this.store.closeBooth();
+        return;
+      }
+      if (this.store.utilitiesOpen()) {
+        this.store.closeUtilities();
         return;
       }
       if (this.store.settingsOpen()) {

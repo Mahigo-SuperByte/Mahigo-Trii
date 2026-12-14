@@ -173,14 +173,9 @@ export class TriiAudio {
    * Human-Sounded Formant TTS (Tomodachi Life vocal tract synthesis via Web Audio API)
    * Synthesizes F1/F2/F3 vocal tract resonances + pitch contour + breath noise + vibrato.
    */
-  speakText(
-    text: string,
-    voice: TriiVoiceSettings
-  ): { syllableCount: number; stepMs: number; totalDurationMs: number } {
+  private parseSyllables(text: string): { vowel: string; consonant: boolean; question: boolean }[] {
     const clean = text.replace(/[^a-zA-Z0-9\s!?.,'-]/g, '').trim();
-    if (!clean) {
-      return { syllableCount: 0, stepMs: 140, totalDurationMs: 0 };
-    }
+    if (!clean) return [];
 
     const words = clean.split(/\s+/).slice(0, 12);
     const syllables: { vowel: string; consonant: boolean; question: boolean }[] = [];
@@ -204,22 +199,22 @@ export class TriiAudio {
       }
       if (syllables.length >= 18) break;
     }
+    return syllables;
+  }
 
+  private renderSpeechNodes(
+    ctx: BaseAudioContext,
+    destination: AudioNode,
+    syllables: { vowel: string; consonant: boolean; question: boolean }[],
+    voice: TriiVoiceSettings,
+    startOffset: number
+  ): void {
     const basePitch = 165 * Math.max(0.65, Math.min(1.65, voice.pitch));
     const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
-    const stepMs = Math.max(85, Math.round(sylDur * 960));
-    const totalDurationMs = Math.max(480, syllables.length * stepMs + 120);
-
-    const ctx = this.getContext();
-    if (!ctx) {
-      return { syllableCount: syllables.length, stepMs, totalDurationMs };
-    }
-
     const warmthCutoff = 2500 * Math.max(0.75, Math.min(1.3, voice.warmth));
     const vibratoDepth = Math.max(0, Math.min(1, voice.vibrato)) * 7.5;
-
-    let cursor = ctx.currentTime + 0.02;
     const total = syllables.length;
+    let cursor = startOffset;
 
     syllables.forEach((syl, idx) => {
       const f = VOWEL_FORMANTS[syl.vowel] ?? VOWEL_FORMANTS['a'];
@@ -229,20 +224,23 @@ export class TriiAudio {
         : 1.08 - progress * 0.16 + ((idx % 2 === 0 ? 1 : -1) * 0.04);
       const freq = basePitch * contour;
 
-      // Glottal source (warm sawtooth + gentle sine fundamental)
       const glottal = ctx.createOscillator();
       const fund = ctx.createOscillator();
       glottal.type = 'sawtooth';
       fund.type = 'sine';
       glottal.frequency.setValueAtTime(freq, cursor);
       fund.frequency.setValueAtTime(freq, cursor);
-      glottal.frequency.linearRampToValueAtTime(freq * (syl.question && idx === total - 1 ? 1.15 : 0.96), cursor + sylDur);
-      fund.frequency.linearRampToValueAtTime(freq * (syl.question && idx === total - 1 ? 1.15 : 0.96), cursor + sylDur);
+      glottal.frequency.linearRampToValueAtTime(
+        freq * (syl.question && idx === total - 1 ? 1.15 : 0.96),
+        cursor + sylDur
+      );
+      fund.frequency.linearRampToValueAtTime(
+        freq * (syl.question && idx === total - 1 ? 1.15 : 0.96),
+        cursor + sylDur
+      );
 
-      // Vibrato LFO
-      let lfo: OscillatorNode | null = null;
       if (vibratoDepth > 0.2) {
-        lfo = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
         const lfoGain = ctx.createGain();
         lfo.frequency.setValueAtTime(5.4, cursor);
         lfoGain.gain.setValueAtTime(vibratoDepth, cursor);
@@ -253,7 +251,6 @@ export class TriiAudio {
         lfo.stop(cursor + sylDur + 0.02);
       }
 
-      // 3-Band Vocal Formant Resonators (F1, F2, F3)
       const f1 = ctx.createBiquadFilter();
       f1.type = 'bandpass';
       f1.frequency.setValueAtTime(f.f1 * voice.warmth, cursor);
@@ -301,9 +298,8 @@ export class TriiAudio {
       g3.connect(warmthFilter);
       gFund.connect(warmthFilter);
       warmthFilter.connect(master);
-      master.connect(ctx.destination);
+      master.connect(destination);
 
-      // Soft aspirated consonant burst for natural speech articulation
       if (syl.consonant) {
         const bufferSize = Math.floor(ctx.sampleRate * 0.024);
         const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
@@ -322,7 +318,7 @@ export class TriiAudio {
         ng.gain.exponentialRampToValueAtTime(0.001, cursor + 0.024);
         noise.connect(hp);
         hp.connect(ng);
-        ng.connect(ctx.destination);
+        ng.connect(destination);
         noise.start(cursor);
       }
 
@@ -333,8 +329,99 @@ export class TriiAudio {
 
       cursor += sylDur * 0.96;
     });
+  }
 
+  speakText(
+    text: string,
+    voice: TriiVoiceSettings
+  ): { syllableCount: number; stepMs: number; totalDurationMs: number } {
+    const syllables = this.parseSyllables(text);
+    if (syllables.length === 0) {
+      return { syllableCount: 0, stepMs: 140, totalDurationMs: 0 };
+    }
+
+    const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
+    const stepMs = Math.max(85, Math.round(sylDur * 960));
+    const totalDurationMs = Math.max(480, syllables.length * stepMs + 120);
+
+    const ctx = this.getContext();
+    if (!ctx) {
+      return { syllableCount: syllables.length, stepMs, totalDurationMs };
+    }
+
+    this.renderSpeechNodes(ctx, ctx.destination, syllables, voice, ctx.currentTime + 0.02);
     return { syllableCount: syllables.length, stepMs, totalDurationMs };
+  }
+
+  async synthesizeWavBlob(text: string, voice: TriiVoiceSettings): Promise<Blob | null> {
+    if (typeof window === 'undefined') return null;
+    const syllables = this.parseSyllables(text);
+    if (syllables.length === 0) return null;
+
+    const sampleRate = 44100;
+    const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
+    const totalSec = Math.max(0.5, syllables.length * sylDur + 0.35);
+
+    const OfflineCtxClass =
+      window.OfflineAudioContext ||
+      (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
+        .webkitOfflineAudioContext;
+    if (!OfflineCtxClass) return null;
+
+    const offlineCtx = new OfflineCtxClass(1, Math.ceil(sampleRate * totalSec), sampleRate);
+    this.renderSpeechNodes(offlineCtx, offlineCtx.destination, syllables, voice, 0.02);
+    const rendered = await offlineCtx.startRendering();
+
+    // 16-bit PCM WAV encoding
+    const channelData = rendered.getChannelData(0);
+    const numSamples = channelData.length;
+    const dataSize = numSamples * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true); // Subchunk1Size (16 for PCM)
+    view.setUint16(20, 1, true); // AudioFormat 1 = PCM
+    view.setUint16(22, 1, true); // NumChannels = 1
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true); // ByteRate
+    view.setUint16(32, 2, true); // BlockAlign
+    view.setUint16(34, 16, true); // BitsPerSample
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+      const s = Math.max(-1, Math.min(1, channelData[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+
+    return new Blob([buffer], { type: 'audio/wav' });
+  }
+
+  async speakAndDownloadWav(
+    text: string,
+    voice: TriiVoiceSettings,
+    filename = 'mii-voice.wav'
+  ): Promise<void> {
+    this.speakText(text, voice);
+    const blob = await this.synthesizeWavBlob(text, voice);
+    if (!blob) return;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
   playShutter(): void {

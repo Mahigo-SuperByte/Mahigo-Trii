@@ -214,6 +214,28 @@ input[type='range'].trii-slider::-moz-range-thumb {
   animation: trii-bubble-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes trii-acrophobia {
+  0%, 100% {
+    transform: translateY(-24px) scale(1.15) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-28px) scale(1.16) rotate(-7deg);
+  }
+  40% {
+    transform: translateY(-22px) scale(1.14) rotate(6deg);
+  }
+  60% {
+    transform: translateY(-29px) scale(1.16) rotate(-6deg);
+  }
+  80% {
+    transform: translateY(-23px) scale(1.15) rotate(7deg);
+  }
+}
+
+.anim-acrophobia {
+  animation: trii-acrophobia 0.16s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-breathe,
   .anim-jump,

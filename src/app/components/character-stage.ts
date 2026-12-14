@@ -83,6 +83,28 @@ import { TriiAvatar } from './trii-avatar';
 
         <button
           type="button"
+          (click)="store.speakAndDownloadCurrentVoice()"
+          data-testid="stage-speak-download-btn"
+          title="Speak and download voice as standard .wav"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-50 text-xs font-semibold text-purple-800 border border-purple-200 shadow-xs hover:bg-purple-100 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">volume_up</mat-icon>
+          <span>Speak &amp; .WAV</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="store.openUtilities()"
+          data-testid="stage-utilities-btn"
+          title="1-Button Full Body, Face PNG, and File Exports"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 text-xs font-semibold text-sky-800 border border-sky-200 shadow-xs hover:bg-sky-50 transition-all cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">file_download</mat-icon>
+          <span>Utilities</span>
+        </button>
+
+        <button
+          type="button"
           (click)="store.openBooth()"
           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
         >
