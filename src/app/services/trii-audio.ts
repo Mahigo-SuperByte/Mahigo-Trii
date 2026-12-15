@@ -34,6 +34,8 @@ export class TriiAudio {
   private ostVolume = 0.28;
   private ostInterval: ReturnType<typeof setInterval> | null = null;
   private ostStep = 0;
+  private activeSpeechGain: GainNode | null = null;
+  private activeSpeechSources: AudioScheduledSourceNode[] = [];
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -205,12 +207,18 @@ export class TriiAudio {
     destination: AudioNode,
     syllables: { vowel: string; consonant: string; question: boolean }[],
     voice: TriiVoiceSettings,
-    startOffset: number
+    startOffset: number,
+    trackedSources?: AudioScheduledSourceNode[]
   ): void {
-    const basePitch = 165 * Math.max(0.65, Math.min(1.65, voice.pitch));
-    const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
-    const warmthCutoff = 2500 * Math.max(0.75, Math.min(1.3, voice.warmth));
-    const vibratoDepth = Math.max(0, Math.min(1, voice.vibrato)) * 7.5;
+    const pitchVal = Math.max(0.65, Math.min(1.65, voice?.pitch ?? 1.0));
+    const speedVal = Math.max(0.7, Math.min(1.5, voice?.speed ?? 1.0));
+    const warmthVal = Math.max(0.75, Math.min(1.3, voice?.warmth ?? 1.0));
+    const vibratoVal = Math.max(0, Math.min(1, voice?.vibrato ?? 0.2));
+
+    const basePitch = 165 * pitchVal;
+    const sylDur = 0.145 / speedVal;
+    const warmthCutoff = 2500 * warmthVal;
+    const vibratoDepth = vibratoVal * 7.5;
     const total = syllables.length;
     let cursor = startOffset;
 
@@ -247,11 +255,12 @@ export class TriiAudio {
         lfoGain.connect(fund.frequency);
         lfo.start(cursor);
         lfo.stop(cursor + sylDur + 0.02);
+        trackedSources?.push(lfo);
       }
 
       const f1 = ctx.createBiquadFilter();
       f1.type = 'bandpass';
-      f1.frequency.setValueAtTime(f.f1 * voice.warmth, cursor);
+      f1.frequency.setValueAtTime(f.f1 * warmthVal, cursor);
       f1.Q.setValueAtTime(5.5, cursor);
 
       const f2 = ctx.createBiquadFilter();
@@ -326,27 +335,54 @@ export class TriiAudio {
         hp.connect(ng);
         ng.connect(destination);
         noise.start(cursor);
+        trackedSources?.push(noise);
       }
 
       glottal.start(cursor);
       fund.start(cursor);
       glottal.stop(cursor + sylDur + 0.02);
       fund.stop(cursor + sylDur + 0.02);
+      trackedSources?.push(glottal, fund);
 
       cursor += sylDur * 0.96;
     });
+  }
+
+  private stopCurrentSpeech(ctx: AudioContext): void {
+    if (this.activeSpeechGain) {
+      try {
+        this.activeSpeechGain.gain.cancelScheduledValues(ctx.currentTime);
+        this.activeSpeechGain.gain.setValueAtTime(0, ctx.currentTime);
+        this.activeSpeechGain.disconnect();
+      } catch {
+        // Ignore already disconnected speech bus
+      }
+      this.activeSpeechGain = null;
+    }
+    for (const src of this.activeSpeechSources) {
+      try {
+        src.stop();
+      } catch {
+        // Ignore already stopped audio nodes
+      }
+    }
+    this.activeSpeechSources = [];
   }
 
   speakText(
     text: string,
     voice: TriiVoiceSettings
   ): { syllableCount: number; stepMs: number; totalDurationMs: number } {
-    const syllables = this.parseSyllables(text);
+    let syllables = this.parseSyllables(text);
+    if (syllables.length === 0) {
+      syllables = this.parseSyllables('hello');
+    }
     if (syllables.length === 0) {
       return { syllableCount: 0, stepMs: 140, totalDurationMs: 0 };
     }
 
-    const sylDur = 0.145 / Math.max(0.7, Math.min(1.5, voice.speed));
+    const speedVal = Math.max(0.7, Math.min(1.5, voice?.speed ?? 1.0));
+    const sylDur = 0.145 / speedVal;
     const stepMs = Math.max(85, Math.round(sylDur * 960));
     const totalDurationMs = Math.max(480, syllables.length * stepMs + 120);
 
@@ -355,7 +391,15 @@ export class TriiAudio {
       return { syllableCount: syllables.length, stepMs, totalDurationMs };
     }
 
-    this.renderSpeechNodes(ctx, ctx.destination, syllables, voice, ctx.currentTime + 0.02);
+    this.stopCurrentSpeech(ctx);
+    const speechBus = ctx.createGain();
+    speechBus.gain.setValueAtTime(1, ctx.currentTime);
+    speechBus.connect(ctx.destination);
+    this.activeSpeechGain = speechBus;
+
+    const tracked: AudioScheduledSourceNode[] = [];
+    this.renderSpeechNodes(ctx, speechBus, syllables, voice, ctx.currentTime + 0.02, tracked);
+    this.activeSpeechSources = tracked;
     return { syllableCount: syllables.length, stepMs, totalDurationMs };
   }
 

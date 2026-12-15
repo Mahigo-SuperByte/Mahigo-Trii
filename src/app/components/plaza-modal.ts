@@ -9,7 +9,10 @@ import {
   signal,
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { getFavoriteColorSwatch, getReactionGreeting } from '../core/trii-logic';
+import {
+  getFavoriteColorSwatch,
+  getPlazaSpeechSpec,
+} from '../core/trii-logic';
 import { DEFAULT_NUSRAT, DEFAULT_TANVIR } from '../core/trii-presets';
 import { TriiCharacter } from '../core/trii-types';
 import { TriiStore } from '../services/trii-store';
@@ -141,6 +144,7 @@ interface PlazaAgent {
           class="relative flex-1 w-full overflow-hidden select-none"
           (pointermove)="onLawnPointerMove($event)"
           (pointerup)="onLawnPointerUp($event)"
+          (pointercancel)="cancelDrag()"
           data-testid="plaza-land"
         >
           <!-- Scenic Sky Clouds or Stars -->
@@ -350,7 +354,7 @@ interface PlazaAgent {
 
                   <button
                     type="button"
-                    (pointerdown)="startDragMii(item.id, item.isBaby, $event)"
+                    (pointerdown)="startDragMii(item.id, $event)"
                     (click)="inspectMii(item)"
                     [attr.aria-label]="'Interact with ' + item.name"
                     class="group relative flex flex-col items-center cursor-grab active:cursor-grabbing focus:outline-none"
@@ -370,6 +374,8 @@ interface PlazaAgent {
                         [character]="item"
                         [expression]="isDragging ? 'surprised' : (store.isNight() ? 'sleepy' : (store.plazaPartyMode() ? 'laugh' : 'auto'))"
                         [reaction]="store.plazaPartyMode() ? 'dance' : null"
+                        [isSpeaking]="speakingMiiId() === item.id"
+                        [talkingMouthOpen]="store.speakingMouthOpen()"
                         [animateIdle]="false"
                       />
                     </div>
@@ -392,7 +398,7 @@ interface PlazaAgent {
 
           <!-- Selected Resident Dock Card -->
           @if (selectedResident(); as resident) {
-            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,500px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
+            <div class="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,520px)] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-slate-200 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <app-trii-flag [code]="resident.regionCode" sizeClass="w-7 h-5" />
                 <div class="min-w-0">
@@ -501,7 +507,13 @@ interface PlazaAgent {
                 @for (resident of getResidentsInHouse(houseResident.houseNumber || 1); track resident.id) {
                   <div class="p-4 rounded-2xl bg-white/95 dark:bg-slate-800/90 border-2 border-amber-200 dark:border-slate-700 shadow-lg flex items-center gap-4">
                     <div class="w-16 h-20 shrink-0">
-                      <app-trii-avatar [character]="resident" [animateIdle]="true" [showShadow]="false" />
+                      <app-trii-avatar
+                        [character]="resident"
+                        [isSpeaking]="speakingMiiId() === resident.id"
+                        [talkingMouthOpen]="store.speakingMouthOpen()"
+                        [animateIdle]="true"
+                        [showShadow]="false"
+                      />
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="font-display font-bold text-sm text-slate-900 dark:text-white truncate">{{ resident.name }}</div>
@@ -510,6 +522,14 @@ interface PlazaAgent {
                         <span class="inline-block mt-1 px-1.5 py-0.2 rounded bg-pink-100 text-pink-800 text-[10px] font-bold">Baby 🍼</span>
                       }
                     </div>
+                    <button
+                      type="button"
+                      (click)="sayHi(resident)"
+                      [attr.aria-label]="'Talk to ' + resident.name"
+                      class="px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer shrink-0"
+                    >
+                      Talk
+                    </button>
                   </div>
                 }
               </div>
@@ -640,7 +660,14 @@ export class PlazaModal implements OnInit, OnDestroy {
 
   protected readonly agents = signal<Record<string, PlazaAgent>>({});
   protected readonly selectedResidentId = signal<string | null>(null);
+  protected readonly speakingMiiId = signal<string | null>(null);
   protected draggingId: string | null = null;
+  private pendingDragId: string | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private suppressNextClick = false;
+  private speakClearTimer: ReturnType<typeof setTimeout> | null = null;
+  private bubbleClearTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly selectedResident = computed(() => {
     const id = this.selectedResidentId();
@@ -721,6 +748,8 @@ export class PlazaModal implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.wanderTimer) clearInterval(this.wanderTimer);
+    if (this.speakClearTimer) clearTimeout(this.speakClearTimer);
+    if (this.bubbleClearTimer) clearTimeout(this.bubbleClearTimer);
   }
 
   protected handleEscape(): void {
@@ -776,17 +805,29 @@ export class PlazaModal implements OnInit, OnDestroy {
     });
   }
 
-  protected startDragMii(id: string, isBaby = false, event: PointerEvent): void {
-    this.draggingId = id;
-    if (isBaby) {
-      this.store.playBabyCryAudio();
-    } else {
-      this.store.speakText('Eeeek! Acrophobia!');
-    }
+  protected startDragMii(id: string, event: PointerEvent): void {
+    this.pendingDragId = id;
+    this.dragStartX = event.clientX;
+    this.dragStartY = event.clientY;
+    this.suppressNextClick = false;
     event.stopPropagation();
   }
 
   protected onLawnPointerMove(event: PointerEvent): void {
+    if (!this.draggingId && this.pendingDragId) {
+      const dist = Math.hypot(event.clientX - this.dragStartX, event.clientY - this.dragStartY);
+      if (dist < 5) return;
+      this.draggingId = this.pendingDragId;
+      this.suppressNextClick = true;
+      const draggedMii = this.store.plazaRoster().find((m) => m.id === this.draggingId);
+      if (draggedMii?.isBaby) {
+        this.store.playBabyCryAudio();
+      } else if (draggedMii) {
+        const spec = getPlazaSpeechSpec(draggedMii, this.store.character().voice, 'Eeeek! Acrophobia!');
+        const timing = this.store.speakText(spec.text, spec.voice, true);
+        this.triggerSpeakingIndicator(draggedMii.id, timing.totalDurationMs);
+      }
+    }
     if (!this.draggingId) return;
     const container = event.currentTarget as HTMLElement;
     const rect = container.getBoundingClientRect();
@@ -823,6 +864,18 @@ export class PlazaModal implements OnInit, OnDestroy {
       }
     }
     this.draggingId = null;
+    this.pendingDragId = null;
+    if (this.suppressNextClick) {
+      setTimeout(() => {
+        this.suppressNextClick = false;
+      }, 60);
+    }
+  }
+
+  protected cancelDrag(): void {
+    this.draggingId = null;
+    this.pendingDragId = null;
+    this.suppressNextClick = false;
   }
 
   protected mingleRandomPair(): void {
@@ -877,22 +930,45 @@ export class PlazaModal implements OnInit, OnDestroy {
   }
 
   protected inspectMii(char: TriiCharacter): void {
+    if (this.suppressNextClick) {
+      this.suppressNextClick = false;
+      return;
+    }
     this.selectedResidentId.set(char.id);
     this.sayHi(char);
   }
 
   protected sayHi(char: TriiCharacter): void {
-    const line = getReactionGreeting(char);
-    this.store.speakText(line);
-    this.agents.update((cur) => ({
-      ...cur,
-      [char.id]: { ...(cur[char.id] ?? this.getAgent(char.id)), bubble: line },
-    }));
-    setTimeout(() => {
+    const spec = getPlazaSpeechSpec(char, this.store.character().voice);
+    const timing = this.store.speakText(spec.text, spec.voice, true);
+    this.triggerSpeakingIndicator(char.id, timing.totalDurationMs);
+
+    this.agents.update((cur) => {
+      const next = { ...cur };
+      for (const key of Object.keys(next)) {
+        if (key !== char.id && next[key].bubble) {
+          next[key] = { ...next[key], bubble: null };
+        }
+      }
+      next[char.id] = { ...(cur[char.id] ?? this.getAgent(char.id)), bubble: spec.text };
+      return next;
+    });
+    if (this.bubbleClearTimer) clearTimeout(this.bubbleClearTimer);
+    this.bubbleClearTimer = setTimeout(() => {
       this.agents.update((cur) =>
         cur[char.id] ? { ...cur, [char.id]: { ...cur[char.id], bubble: null } } : cur
       );
     }, 2600);
+  }
+
+  private triggerSpeakingIndicator(id: string, durationMs: number): void {
+    this.speakingMiiId.set(id);
+    if (this.speakClearTimer) clearTimeout(this.speakClearTimer);
+    this.speakClearTimer = setTimeout(() => {
+      if (this.speakingMiiId() === id) {
+        this.speakingMiiId.set(null);
+      }
+    }, Math.max(480, durationMs));
   }
 
   protected editResident(char: TriiCharacter): void {

@@ -790,6 +790,25 @@ export function getReactionGreeting(character: TriiCharacter): string {
   return `Hi! I'm ${character.name} from ${region.name}!`;
 }
 
+export function getPlazaSpeechSpec(
+  character: TriiCharacter,
+  fallbackVoice: TriiVoiceSettings = DEFAULT_VOICE,
+  customText?: string
+): { text: string; voice: TriiVoiceSettings } {
+  const trimmed = customText?.trim();
+  const text = trimmed && trimmed.length > 0 ? trimmed : getReactionGreeting(character);
+  const v = character.voice ?? fallbackVoice;
+  return {
+    text,
+    voice: {
+      pitch: clampNumber(v.pitch ?? fallbackVoice.pitch, 0.65, 1.65),
+      speed: clampNumber(v.speed ?? fallbackVoice.speed, 0.7, 1.5),
+      warmth: clampNumber(v.warmth ?? fallbackVoice.warmth, 0.75, 1.3),
+      vibrato: clampNumber(v.vibrato ?? fallbackVoice.vibrato, 0, 1),
+    },
+  };
+}
+
 export function serializeTrii(character: TriiCharacter): string {
   return JSON.stringify(character);
 }

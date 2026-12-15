@@ -23,6 +23,7 @@ import {
   dischargeBabyFromNicu,
   generateInfiniteName,
   getCategorySliders,
+  getPlazaSpeechSpec,
   getReactionGreeting,
   linkMiiFriends,
   marryMiis,
@@ -245,4 +246,22 @@ test('assignPlazaHouses assigns unique house numbers and groups spouses/babies',
   assert.notEqual(housed[0].houseNumber, housed[2].houseNumber);
 });
 
+test('getPlazaSpeechSpec uses the selected Plaza Mii voice rather than fallback studio voice', () => {
+  const studioVoice = { pitch: 0.72, speed: 0.8, warmth: 0.85, vibrato: 0.1 };
+  const selectedMii = {
+    ...DEFAULT_NUSRAT,
+    id: 'visitor-1',
+    name: 'Mina',
+    catchphrase: 'Hello Plaza!',
+    voice: { pitch: 1.48, speed: 1.28, warmth: 1.16, vibrato: 0.62 },
+  };
 
+  const greetingSpec = getPlazaSpeechSpec(selectedMii, studioVoice);
+  assert.equal(greetingSpec.text, 'Hello Plaza!');
+  assert.deepEqual(greetingSpec.voice, selectedMii.voice);
+  assert.notEqual(greetingSpec.voice.pitch, studioVoice.pitch);
+
+  const acrophobiaSpec = getPlazaSpeechSpec(selectedMii, studioVoice, 'Eeeek! Acrophobia!');
+  assert.equal(acrophobiaSpec.text, 'Eeeek! Acrophobia!');
+  assert.deepEqual(acrophobiaSpec.voice, selectedMii.voice);
+});
