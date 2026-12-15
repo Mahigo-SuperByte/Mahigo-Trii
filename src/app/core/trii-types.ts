@@ -39,6 +39,7 @@ export type HairStyleId =
   | 'twin-buns';
 
 export type EyebrowStyleId =
+  | 'none'
   | 'natural-arch'
   | 'thick-straight'
   | 'thin-curved'
@@ -46,9 +47,14 @@ export type EyebrowStyleId =
   | 'angled-fierce'
   | 'cheerful-raised'
   | 'soft-rounded'
-  | 'minimal';
+  | 'minimal'
+  | 'worried-arch'
+  | 'flat-line'
+  | 'heavy-bushy'
+  | 'diagonal-drop';
 
 export type EyeStyleId =
+  | 'none'
   | 'sparkly-lashes'
   | 'classic-oval'
   | 'cheerful-arc'
@@ -58,9 +64,16 @@ export type EyeStyleId =
   | 'gentle-almond'
   | 'cat-eye'
   | 'wink-left'
-  | 'chill-sleepy';
+  | 'chill-sleepy'
+  | 'anime-sparkle'
+  | 'wink-right'
+  | 'sleepy-line'
+  | 'heart-eyes'
+  | 'spiral-dizzy'
+  | 'dots-simple';
 
 export type NoseStyleId =
+  | 'none'
   | 'button-hook'
   | 'small-dot'
   | 'classic-triangle'
@@ -68,9 +81,12 @@ export type NoseStyleId =
   | 'sharp-bridge'
   | 'wide-friendly'
   | 'upturned'
-  | 'minimal-line';
+  | 'minimal-line'
+  | 'pug-button'
+  | 'flat-dot';
 
 export type MouthStyleId =
+  | 'none'
   | 'open-smile'
   | 'gentle-grin'
   | 'big-laugh'
@@ -80,7 +96,13 @@ export type MouthStyleId =
   | 'sweet-pout'
   | 'tongue-out'
   | 'calm-line'
-  | 'cheerful-tooth';
+  | 'cheerful-tooth'
+  | 'smirk-side'
+  | 'gasp-tiny'
+  | 'flat-line'
+  | 'buck-tooth'
+  | 'sad-frown'
+  | 'tiny-o';
 
 export type EarStyleId =
   | 'classic-round'

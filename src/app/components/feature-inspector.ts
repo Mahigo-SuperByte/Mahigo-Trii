@@ -1042,6 +1042,7 @@ export class FeatureInspector {
 
   protected browTilePath(opt: EyebrowStyleId): string {
     const map: Record<EyebrowStyleId, string> = {
+      none: '',
       'natural-arch': 'M10,22 Q19,15 30,20',
       'thick-straight': 'M9,20 H31',
       'thin-curved': 'M10,22 Q20,14 30,22',
@@ -1050,12 +1051,17 @@ export class FeatureInspector {
       'cheerful-raised': 'M10,24 Q20,11 30,24',
       'soft-rounded': 'M11,21 Q20,17 29,21',
       minimal: 'M12,20 Q20,18 28,20',
+      'worried-arch': 'M10,20 Q20,24 30,20',
+      'flat-line': 'M10,21 H30',
+      'heavy-bushy': 'M9,20 Q20,15 31,20 M9,22 Q20,17 31,22',
+      'diagonal-drop': 'M10,18 L22,23 L31,19',
     };
-    return map[opt];
+    return map[opt] ?? '';
   }
 
   protected noseTilePath(opt: NoseStyleId): string {
     const map: Record<NoseStyleId, string> = {
+      none: '',
       'button-hook': 'M20,11 C19,17 16,21 19,25 C22,27 25,25 25,22',
       'small-dot': 'M19,21 A1.5,1.5 0 1,1 21,21 A1.5,1.5 0 1,1 19,21',
       'classic-triangle': 'M20,12 L14,25 L25,25 Z',
@@ -1064,12 +1070,15 @@ export class FeatureInspector {
       'wide-friendly': 'M13,22 Q20,27 27,22',
       upturned: 'M16,23 Q20,17 24,23',
       'minimal-line': 'M20,14 L18,25',
+      'pug-button': 'M16,22 Q20,17 24,22',
+      'flat-dot': 'M18,21 H22',
     };
-    return map[opt];
+    return map[opt] ?? '';
   }
 
   protected mouthTilePath(opt: MouthStyleId): string {
     const map: Record<MouthStyleId, string> = {
+      none: '',
       'open-smile': 'M10,17 H30 C29,26 24,28 20,28 C16,28 11,26 10,17 Z',
       'gentle-grin': 'M11,19 Q20,26 29,19',
       'big-laugh': 'M9,15 H31 C30,28 25,31 20,31 C15,31 10,28 9,15 Z',
@@ -1080,8 +1089,14 @@ export class FeatureInspector {
       'tongue-out': 'M11,18 Q20,25 29,18 M17,22 C17,29 23,29 23,22',
       'calm-line': 'M12,21 Q20,22 28,21',
       'cheerful-tooth': 'M10,18 H30 C28,25 12,25 10,18 Z',
+      'smirk-side': 'M12,22 Q20,24 28,18',
+      'gasp-tiny': 'M18,19 A2,2 0 1,1 22,19 A2,2 0 1,1 18,19',
+      'flat-line': 'M12,21 H28',
+      'buck-tooth': 'M12,19 H28 V24 H12 Z',
+      'sad-frown': 'M11,23 Q20,16 29,23',
+      'tiny-o': 'M17,20 A3,3 0 1,1 23,20 A3,3 0 1,1 17,20',
     };
-    return map[opt];
+    return map[opt] ?? '';
   }
 
   protected facialHairTilePath(opt: FacialHairStyleId): string {

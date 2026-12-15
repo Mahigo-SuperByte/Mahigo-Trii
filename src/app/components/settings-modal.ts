@@ -269,7 +269,7 @@ import { TriiFlag } from './trii-flag';
 
                 <button
                   type="button"
-                  (click)="store.eraseAllSaveData()"
+                  (click)="eraseSaveDataPrompt()"
                   class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
                 >
                   <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">delete_forever</mat-icon>
@@ -320,6 +320,72 @@ import { TriiFlag } from './trii-flag';
           </div>
         </div>
       </div>
+
+        <!-- CUSTOM DELETE MII DIALOG -->
+        @if (confirmDeleteMii; as target) {
+          <div class="fixed inset-0 z-70 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center text-center gap-4 animate-scale-up">
+              <div class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
+                <mat-icon class="!text-[28px] !w-[28px] !h-[28px]">warning</mat-icon>
+              </div>
+              <div>
+                <h3 class="font-display text-lg font-bold text-slate-900 dark:text-white">Delete Mii?</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Are you sure you want to delete "{{ target.name }}" from Trii Plaza? This cannot be undone.
+                </p>
+              </div>
+              <div class="flex items-center gap-2.5 w-full mt-2">
+                <button
+                  type="button"
+                  (click)="confirmDeleteMii = null"
+                  class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  (click)="executeDeleteMiiSettings()"
+                  class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors shadow-md cursor-pointer"
+                >
+                  Delete Mii
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- CUSTOM ERASE SAVE DATA DIALOG -->
+        @if (confirmEraseAll) {
+          <div class="fixed inset-0 z-70 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center text-center gap-4 animate-scale-up">
+              <div class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
+                <mat-icon class="!text-[28px] !w-[28px] !h-[28px]">delete_forever</mat-icon>
+              </div>
+              <div>
+                <h3 class="font-display text-lg font-bold text-slate-900 dark:text-white">Erase All Save Data?</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Are you sure you want to erase all Mii save data from IndexedDB? This action cannot be undone.
+                </p>
+              </div>
+              <div class="flex items-center gap-2.5 w-full mt-2">
+                <button
+                  type="button"
+                  (click)="confirmEraseAll = false"
+                  class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  (click)="executeEraseAll()"
+                  class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors shadow-md cursor-pointer"
+                >
+                  Erase All
+                </button>
+              </div>
+            </div>
+          </div>
+        }
     }
   `,
 })
@@ -327,6 +393,9 @@ export class SettingsModal {
   protected readonly store = inject(TriiStore);
   protected readonly gamepad = inject(TriiGamepad);
   protected readonly Math = Math;
+
+  protected confirmDeleteMii: TriiCharacter | null = null;
+  protected confirmEraseAll = false;
 
   protected readonly ostTracks: { id: OstTrackId; label: string }[] = [
     { id: 'fable-breeze', label: 'Fable Breeze' },
@@ -370,11 +439,24 @@ export class SettingsModal {
   }
 
   protected deleteMiiFromSettings(m: TriiCharacter): void {
-    if (typeof window !== 'undefined') {
-      const ok = window.confirm(`Are you sure you want to delete "${m.name}" from Trii Plaza?`);
-      if (!ok) return;
+    this.confirmDeleteMii = m;
+  }
+
+  protected executeDeleteMiiSettings(): void {
+    if (this.confirmDeleteMii) {
+      const m = this.confirmDeleteMii;
+      this.confirmDeleteMii = null;
+      this.store.deleteFromPlaza(m.id);
+      this.store.showBanner(`Deleted "${m.name}" from Trii Plaza.`);
     }
-    this.store.deleteFromPlaza(m.id);
-    this.store.showBanner(`Deleted "${m.name}" from Trii Plaza.`);
+  }
+
+  protected eraseSaveDataPrompt(): void {
+    this.confirmEraseAll = true;
+  }
+
+  protected async executeEraseAll(): Promise<void> {
+    this.confirmEraseAll = false;
+    await this.store.eraseAllSaveDataConfirmed();
   }
 }

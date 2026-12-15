@@ -792,11 +792,7 @@ export class TriiStore {
     }
   }
 
-  async eraseAllSaveData(): Promise<void> {
-    if (typeof window === 'undefined') return;
-    const ok = window.confirm('Are you sure you want to erase all Mii save data from IndexedDB? This cannot be undone.');
-    if (!ok) return;
-
+  async eraseAllSaveDataConfirmed(): Promise<void> {
     try {
       const all = await idbLoadAllMiis();
       for (const m of all) {

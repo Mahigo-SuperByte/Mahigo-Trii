@@ -12,6 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import {
   getFavoriteColorSwatch,
   getPlazaSpeechSpec,
+  linkMiiFriends,
 } from '../core/trii-logic';
 import { DEFAULT_NUSRAT, DEFAULT_TANVIR } from '../core/trii-presets';
 import { TriiCharacter } from '../core/trii-types';
@@ -679,6 +680,39 @@ interface PlazaAgent {
             </div>
           </div>
         </div>
+
+        <!-- CUSTOM DELETE CONFIRMATION DIALOG -->
+        @if (confirmDeleteTarget; as target) {
+          <div class="fixed inset-0 z-70 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center text-center gap-4 animate-scale-up">
+              <div class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
+                <mat-icon class="!text-[28px] !w-[28px] !h-[28px]">warning</mat-icon>
+              </div>
+              <div>
+                <h3 class="font-display text-lg font-bold text-slate-900 dark:text-white">Delete Mii?</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Are you sure you want to delete "{{ target.name }}" from Trii Plaza? This cannot be undone.
+                </p>
+              </div>
+              <div class="flex items-center gap-2.5 w-full mt-2">
+                <button
+                  type="button"
+                  (click)="confirmDeleteTarget = null"
+                  class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  (click)="executeDeleteMii(target)"
+                  class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors shadow-md cursor-pointer"
+                >
+                  Delete Mii
+                </button>
+              </div>
+            </div>
+          </div>
+        }
       }
     }
   `,
@@ -892,6 +926,40 @@ export class PlazaModal implements OnInit, OnDestroy {
             this.store.showBanner(`${draggedMii.name} went inside House #${houseNum}! 🏡`);
           }
         }
+      } else {
+        const curAgents = this.agents();
+        const draggedAgent = curAgents[this.draggingId];
+        if (draggedAgent) {
+          for (const [otherId, otherAgent] of Object.entries(curAgents)) {
+            if (otherId !== this.draggingId && !otherAgent.inHouse) {
+              const dist = Math.hypot(otherAgent.x - draggedAgent.x, otherAgent.y - draggedAgent.y);
+              if (dist < 12) {
+                const { roster: updatedRoster } = linkMiiFriends(this.store.plazaRoster(), this.draggingId, otherId);
+                this.store.plazaRoster.set(updatedRoster);
+                this.store.playChimeAudio();
+                const roster = this.store.plazaRoster();
+                const miiA = roster.find((m) => m.id === this.draggingId);
+                const miiB = roster.find((m) => m.id === otherId);
+                if (miiA && miiB) {
+                  this.store.showBanner(`${miiA.name} and ${miiB.name} are now best friends! 🤝✨`);
+                  this.agents.update((cur) => ({
+                    ...cur,
+                    [miiA.id]: { ...cur[miiA.id], bubble: 'Best Friends! 🤝' },
+                    [miiB.id]: { ...cur[miiB.id], bubble: 'Best Friends! 🤝' },
+                  }));
+                  setTimeout(() => {
+                    this.agents.update((cur) => ({
+                      ...cur,
+                      [miiA.id]: { ...cur[miiA.id], bubble: null },
+                      [miiB.id]: { ...cur[miiB.id], bubble: null },
+                    }));
+                  }, 3000);
+                }
+                break;
+              }
+            }
+          }
+        }
       }
     }
     this.draggingId = null;
@@ -1002,16 +1070,19 @@ export class PlazaModal implements OnInit, OnDestroy {
     }, Math.max(480, durationMs));
   }
 
+  protected confirmDeleteTarget: TriiCharacter | null = null;
+
   protected editResident(char: TriiCharacter): void {
     this.selectedResidentId.set(null);
     this.store.loadFromPlaza(char);
   }
 
   protected deleteMiiPrompt(char: TriiCharacter): void {
-    if (typeof window !== 'undefined') {
-      const ok = window.confirm(`Are you sure you want to delete "${char.name}" from Trii Plaza?`);
-      if (!ok) return;
-    }
+    this.confirmDeleteTarget = char;
+  }
+
+  protected executeDeleteMii(char: TriiCharacter): void {
+    this.confirmDeleteTarget = null;
     if (this.selectedResidentId() === char.id) {
       this.selectedResidentId.set(null);
     }

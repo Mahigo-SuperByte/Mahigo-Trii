@@ -62,6 +62,7 @@ export const HAIR_STYLE_OPTIONS: HairStyleId[] = [
 ];
 
 export const EYEBROW_STYLE_OPTIONS: EyebrowStyleId[] = [
+  'none',
   'natural-arch',
   'thick-straight',
   'thin-curved',
@@ -70,9 +71,14 @@ export const EYEBROW_STYLE_OPTIONS: EyebrowStyleId[] = [
   'cheerful-raised',
   'soft-rounded',
   'minimal',
+  'worried-arch',
+  'flat-line',
+  'heavy-bushy',
+  'diagonal-drop',
 ];
 
 export const EYE_STYLE_OPTIONS: EyeStyleId[] = [
+  'none',
   'sparkly-lashes',
   'classic-oval',
   'cheerful-arc',
@@ -83,9 +89,16 @@ export const EYE_STYLE_OPTIONS: EyeStyleId[] = [
   'cat-eye',
   'wink-left',
   'chill-sleepy',
+  'anime-sparkle',
+  'wink-right',
+  'sleepy-line',
+  'heart-eyes',
+  'spiral-dizzy',
+  'dots-simple',
 ];
 
 export const NOSE_STYLE_OPTIONS: NoseStyleId[] = [
+  'none',
   'button-hook',
   'small-dot',
   'classic-triangle',
@@ -94,9 +107,12 @@ export const NOSE_STYLE_OPTIONS: NoseStyleId[] = [
   'wide-friendly',
   'upturned',
   'minimal-line',
+  'pug-button',
+  'flat-dot',
 ];
 
 export const MOUTH_STYLE_OPTIONS: MouthStyleId[] = [
+  'none',
   'open-smile',
   'gentle-grin',
   'big-laugh',
@@ -107,6 +123,12 @@ export const MOUTH_STYLE_OPTIONS: MouthStyleId[] = [
   'tongue-out',
   'calm-line',
   'cheerful-tooth',
+  'smirk-side',
+  'gasp-tiny',
+  'flat-line',
+  'buck-tooth',
+  'sad-frown',
+  'tiny-o',
 ];
 
 export const EAR_STYLE_OPTIONS: EarStyleId[] = [
