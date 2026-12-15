@@ -41,16 +41,15 @@ let avatarInstanceCounter = 0;
       role="img"
     >
       <defs>
-        <!-- Skin 3D Radial Shading -->
-        <radialGradient [attr.id]="gradId('skin')" cx="44%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
-          <stop offset="45%" [attr.stop-color]="character().skinColor" stop-opacity="1" />
-          <stop offset="100%" [attr.stop-color]="skinShade()" stop-opacity="1" />
-        </radialGradient>
+        <!-- Solid Opaque Skin Tone (No transparent radial gradient) -->
+        <linearGradient [attr.id]="gradId('skin')" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" [attr.stop-color]="character().skinColor" stop-opacity="1" />
+          <stop offset="100%" [attr.stop-color]="character().skinColor" stop-opacity="1" />
+        </linearGradient>
 
         <linearGradient [attr.id]="gradId('skinBase')" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" [attr.stop-color]="character().skinColor" />
-          <stop offset="100%" [attr.stop-color]="skinShade()" />
+          <stop offset="0%" [attr.stop-color]="character().skinColor" stop-opacity="1" />
+          <stop offset="100%" [attr.stop-color]="character().skinColor" stop-opacity="1" />
         </linearGradient>
 
         <!-- Hair 3D Shading -->
@@ -271,7 +270,7 @@ let avatarInstanceCounter = 0;
                   d="M92,252 C83,267 74,279 69,286 C65,292 75,298 81,291 C90,280 98,267 104,258 Z"
                   [attr.fill]="'url(#' + gradId('skinBase') + ')'"
                 />
-                <circle cx="71" cy="292" r="12" [attr.fill]="'url(#' + gradId('skin') + ')'" />
+                <circle cx="71" cy="292" r="12" [attr.fill]="character().skinColor" />
               </g>
             </g>
 
@@ -307,7 +306,7 @@ let avatarInstanceCounter = 0;
                     d="M208,252 C217,267 226,279 231,286 C235,292 225,298 219,291 C210,280 202,267 196,258 Z"
                     [attr.fill]="'url(#' + gradId('skinBase') + ')'"
                   />
-                  <circle cx="229" cy="292" r="12" [attr.fill]="'url(#' + gradId('skin') + ')'" />
+                  <circle cx="229" cy="292" r="12" [attr.fill]="character().skinColor" />
                 </g>
               </g>
             </g>
@@ -511,12 +510,12 @@ let avatarInstanceCounter = 0;
                 </g>
               }
 
-              <!-- Head Shape Base -->
+              <!-- Head Shape Base (Solid Opaque Skin) -->
               <path
                 [attr.d]="faceShapePath()"
-                [attr.fill]="'url(#' + gradId('skin') + ')'"
+                [attr.fill]="character().skinColor"
                 stroke="#000000"
-                stroke-opacity="0.06"
+                stroke-opacity="0.08"
                 stroke-width="1.2"
               />
 
