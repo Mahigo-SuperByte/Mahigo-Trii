@@ -21,6 +21,7 @@ import {
   createRandomTrii,
   createRandomVoice,
   dischargeBabyFromNicu,
+  generateInfiniteCatchphrase,
   generateInfiniteName,
   getReactionGreeting,
   linkMiiFriends,
@@ -559,9 +560,15 @@ export class TriiStore {
   }
 
   spawnVisitorToPlaza(): void {
-    const visitor = createRandomTrii(Date.now() + Math.floor(Math.random() * 99999));
-    // Thoroughly randomize voice details for each visitor
+    const seed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const visitor = createRandomTrii(seed);
+    // Thoroughly randomize voice details and infinite country catchphrase for each visitor
     visitor.voice = createRandomVoice(visitor.gender);
+    visitor.catchphrase = generateInfiniteCatchphrase(
+      visitor.regionCode,
+      seed ^ 0xa5a5a5a5,
+      visitor.name
+    );
     const withHouses = assignPlazaHouses([...this.plazaRoster(), visitor]);
     this.plazaRoster.set(withHouses);
     void idbSaveMii(visitor);

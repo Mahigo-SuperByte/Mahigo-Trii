@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { encodeCarryTriiBinary } from '../core/trii-binary';
 import {
   applyBoneDragDelta,
   getFavoriteColorSwatch,
@@ -25,6 +26,10 @@ import { TriiAvatar } from './trii-avatar';
     <section
       aria-label="Interactive character stage"
       class="relative flex flex-col items-center justify-between h-full min-h-[460px] select-none"
+      (dragover)="onDragOver($event)"
+      (dragenter)="onDragEnter($event)"
+      (dragleave)="onDragLeave($event)"
+      (drop)="onDrop($event)"
     >
       <!-- Top Floating Stage Controls -->
       <div class="flex flex-wrap items-center justify-center gap-1.5 z-10">
@@ -103,6 +108,22 @@ import { TriiAvatar } from './trii-avatar';
           <span>Utilities</span>
         </button>
 
+        <div
+          draggable="true"
+          role="button"
+          tabindex="0"
+          (dragstart)="onCtiDragStart($event)"
+          (dragend)="onCtiDragEnd()"
+          (click)="store.downloadCarryTriiBinary()"
+          (keydown.enter)="store.downloadCarryTriiBinary()"
+          data-testid="drag-cti-chip"
+          title="Bidirectional CTI: Drag out to your desktop or folder to export, or drop any .cti file here to load"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-xs font-bold text-white shadow-xs cursor-grab active:cursor-grabbing border border-amber-600 transition-all whitespace-nowrap shrink-0 select-none"
+        >
+          <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">sim_card_download</mat-icon>
+          <span>Drag .cti Out</span>
+        </div>
+
         <button
           type="button"
           (click)="store.openBooth()"
@@ -144,6 +165,21 @@ import { TriiAvatar } from './trii-avatar';
             class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-white border-r border-b border-slate-200 rotate-45"
             aria-hidden="true"
           ></span>
+        </div>
+      }
+
+      <!-- Drop Target Overlay when dragging a .cti file into Mii Maker -->
+      @if (isDragOver()) {
+        <div class="pointer-events-none absolute inset-2 z-50 rounded-3xl border-4 border-dashed border-emerald-500 bg-emerald-500/20 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center animate-pulse">
+          <div class="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg mb-3">
+            <mat-icon class="!text-[36px] !w-[36px] !h-[36px]">sim_card_download</mat-icon>
+          </div>
+          <div class="text-base font-display font-bold text-slate-900">
+            Drop CarryTrii (.cti) to Load Mii! 📦
+          </div>
+          <div class="text-xs font-medium text-slate-600 mt-1">
+            Release here to import directly into Mii Maker
+          </div>
         </div>
       }
 
@@ -233,7 +269,7 @@ import { TriiAvatar } from './trii-avatar';
         </div>
 
         <p class="text-[11px] text-slate-400 font-medium text-center">
-          Click character to talk · Drag left/right to rotate 2.5D
+          Click character to talk · Drag left/right to rotate 2.5D · Drag .cti out or Drop .cti in
         </p>
       </div>
     </section>
@@ -404,5 +440,72 @@ export class CharacterStage {
     }
     this.isDragging = false;
     this.store.setCursorLook(0, 0);
+  }
+
+  // --- BIDIRECTIONAL CTI DRAG & DROP ---
+  protected readonly isDragOver = signal<boolean>(false);
+  private activeDragBlobUrl: string | null = null;
+
+  protected onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  protected onDragEnter(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver.set(true);
+  }
+
+  protected onDragLeave(event: DragEvent): void {
+    const related = event.relatedTarget as Node | null;
+    const current = event.currentTarget as Node | null;
+    if (!current || !related || !current.contains(related)) {
+      this.isDragOver.set(false);
+    }
+  }
+
+  protected async onDrop(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDragOver.set(false);
+
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      await this.store.importCarryTriiFile(file);
+    }
+  }
+
+  protected onCtiDragStart(event: DragEvent): void {
+    const char = this.store.character();
+    const bytes = encodeCarryTriiBinary(char);
+    const buffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    this.activeDragBlobUrl = url;
+
+    const safeName = (char.name || 'trii').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const filename = `${safeName}.cti`;
+
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'copyMove';
+      event.dataTransfer.setData('DownloadURL', `application/octet-stream:${filename}:${url}`);
+      event.dataTransfer.setData('text/plain', filename);
+      event.dataTransfer.setData('application/x-carrytrii', JSON.stringify(char));
+    }
+
+    this.store.showBanner(`Dragging ${filename}... Drop on desktop or folder to export! 📦`);
+  }
+
+  protected onCtiDragEnd(): void {
+    if (this.activeDragBlobUrl) {
+      const u = this.activeDragBlobUrl;
+      setTimeout(() => URL.revokeObjectURL(u), 3000);
+      this.activeDragBlobUrl = null;
+    }
   }
 }

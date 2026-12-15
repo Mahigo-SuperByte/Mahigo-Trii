@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { OstTrackId } from '../core/trii-types';
+import { OstTrackId, TriiCharacter } from '../core/trii-types';
 import { ControllerButtonId, TriiGamepad } from '../services/trii-gamepad';
 import { TriiStore } from '../services/trii-store';
+import { TriiFlag } from './trii-flag';
 
 @Component({
   selector: 'app-settings-modal',
-  imports: [MatIconModule],
+  imports: [MatIconModule, TriiFlag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.settingsOpen()) {
@@ -276,6 +277,46 @@ import { TriiStore } from '../services/trii-store';
                 </button>
               </div>
             </section>
+
+            <!-- Section 5: Manage Plaza Residents (Delete any Mii) -->
+            <section class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-display text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-emerald-700">people</mat-icon>
+                    <span>Manage Plaza Residents ({{ store.plazaRoster().length }})</span>
+                  </h3>
+                  <p class="text-[11px] text-slate-500">Delete any Mii from your plaza roster and IndexedDB storage</p>
+                </div>
+              </div>
+
+              @if (store.plazaRoster().length === 0) {
+                <p class="text-xs text-slate-500 italic py-2">No Miis currently saved in Plaza.</p>
+              } @else {
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                  @for (m of store.plazaRoster(); track m.id) {
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <app-trii-flag [code]="m.regionCode" sizeClass="w-5 h-3.5" />
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold text-slate-900 truncate">{{ m.name }}</div>
+                          <div class="text-[10px] text-slate-500 truncate">{{ m.gender }} · House #{{ m.houseNumber || 1 }}</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        (click)="deleteMiiFromSettings(m)"
+                        [attr.aria-label]="'Delete ' + m.name"
+                        class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">delete</mat-icon>
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </section>
           </div>
         </div>
       </div>
@@ -326,5 +367,14 @@ export class SettingsModal {
       await this.store.importCarryTriiFile(file);
       input.value = '';
     }
+  }
+
+  protected deleteMiiFromSettings(m: TriiCharacter): void {
+    if (typeof window !== 'undefined') {
+      const ok = window.confirm(`Are you sure you want to delete "${m.name}" from Trii Plaza?`);
+      if (!ok) return;
+    }
+    this.store.deleteFromPlaza(m.id);
+    this.store.showBanner(`Deleted "${m.name}" from Trii Plaza.`);
   }
 }

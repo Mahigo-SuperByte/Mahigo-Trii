@@ -21,6 +21,7 @@ import {
   createRandomVoice,
   deserializeTrii,
   dischargeBabyFromNicu,
+  generateInfiniteCatchphrase,
   generateInfiniteName,
   getCategorySliders,
   getPlazaSpeechSpec,
@@ -264,4 +265,56 @@ test('getPlazaSpeechSpec uses the selected Plaza Mii voice rather than fallback 
   const acrophobiaSpec = getPlazaSpeechSpec(selectedMii, studioVoice, 'Eeeek! Acrophobia!');
   assert.equal(acrophobiaSpec.text, 'Eeeek! Acrophobia!');
   assert.deepEqual(acrophobiaSpec.voice, selectedMii.voice);
+});
+
+test('generateInfiniteCatchphrase produces rich, country-specific catchphrases for all regions', () => {
+  const regions = ['BD', 'JP', 'US', 'GB', 'BR', 'FR', 'KR', 'IN', 'CA', 'DE', 'NG', 'AU'] as const;
+
+  for (const r of regions) {
+    const p1 = generateInfiniteCatchphrase(r, 42, 'Alex');
+    const p2 = generateInfiniteCatchphrase(r, 42, 'Alex');
+    assert.equal(p1, p2, `Determinism failed for region ${r}`);
+    assert.ok(p1.length > 10, `Catchphrase too short for region ${r}`);
+  }
+
+  // Test variety across seeds for a single region (e.g. BD)
+  const phrases = new Set<string>();
+  for (let i = 1; i <= 25; i++) {
+    phrases.add(generateInfiniteCatchphrase('BD', i * 1337, 'Tanvir'));
+  }
+  assert.ok(phrases.size >= 12, 'Expected variety in generated catchphrases');
+});
+
+test('removeFromPlazaRoster unbinds spouseId and crushId when deleting a Mii', () => {
+  const m1 = {
+    ...DEFAULT_TANVIR,
+    id: 'm1',
+    name: 'Tanvir',
+    spouseId: 'm2',
+    relationshipStatus: 'married' as const,
+  };
+  const m2 = {
+    ...DEFAULT_NUSRAT,
+    id: 'm2',
+    name: 'Nusrat',
+    spouseId: 'm1',
+    relationshipStatus: 'married' as const,
+  };
+  const m3 = {
+    ...DEFAULT_NUSRAT,
+    id: 'm3',
+    name: 'Zoya',
+    crushId: 'm1',
+    relationshipStatus: 'dating' as const,
+  };
+
+  const updated = removeFromPlazaRoster([m1, m2, m3], 'm1');
+  assert.equal(updated.length, 2);
+  const remainingNusrat = updated.find((m) => m.id === 'm2');
+  const remainingZoya = updated.find((m) => m.id === 'm3');
+
+  assert.equal(remainingNusrat?.spouseId, undefined);
+  assert.equal(remainingNusrat?.relationshipStatus, 'single');
+  assert.equal(remainingZoya?.crushId, undefined);
+  assert.equal(remainingZoya?.relationshipStatus, 'single');
 });

@@ -449,6 +449,16 @@ interface PlazaAgent {
                 >
                   Edit
                 </button>
+                <button
+                  type="button"
+                  data-testid="dock-delete-mii-btn"
+                  (click)="deleteMiiPrompt(resident)"
+                  title="Delete Mii from Trii Plaza"
+                  class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
+                >
+                  <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">delete</mat-icon>
+                  <span>Delete</span>
+                </button>
               </div>
             </div>
           }
@@ -522,14 +532,26 @@ interface PlazaAgent {
                         <span class="inline-block mt-1 px-1.5 py-0.2 rounded bg-pink-100 text-pink-800 text-[10px] font-bold">Baby 🍼</span>
                       }
                     </div>
-                    <button
-                      type="button"
-                      (click)="sayHi(resident)"
-                      [attr.aria-label]="'Talk to ' + resident.name"
-                      class="px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer shrink-0"
-                    >
-                      Talk
-                    </button>
+                    <div class="flex flex-col gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        (click)="sayHi(resident)"
+                        [attr.aria-label]="'Talk to ' + resident.name"
+                        class="px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Talk
+                      </button>
+                      <button
+                        type="button"
+                        (click)="deleteMiiPrompt(resident)"
+                        [attr.aria-label]="'Delete ' + resident.name"
+                        title="Delete from Trii Plaza"
+                        class="px-2 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">delete</mat-icon>
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
                 }
               </div>
@@ -614,13 +636,22 @@ interface PlazaAgent {
                           <div class="text-[10px] text-rose-600 font-semibold mt-0.5">❤️ Vitals Stable · Incubator Active</div>
                         </div>
                       </div>
-                      <div class="flex flex-col gap-1.5">
+                      <div class="flex flex-col gap-1.5 shrink-0">
                         <button
                           type="button"
                           (click)="store.dischargeBaby(baby.id)"
                           class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                         >
                           Discharge Home 🏡
+                        </button>
+                        <button
+                          type="button"
+                          (click)="deleteMiiPrompt(baby)"
+                          [attr.aria-label]="'Delete baby ' + baby.name"
+                          class="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">delete</mat-icon>
+                          <span>Delete</span>
                         </button>
                       </div>
                     </div>
@@ -974,6 +1005,35 @@ export class PlazaModal implements OnInit, OnDestroy {
   protected editResident(char: TriiCharacter): void {
     this.selectedResidentId.set(null);
     this.store.loadFromPlaza(char);
+  }
+
+  protected deleteMiiPrompt(char: TriiCharacter): void {
+    if (typeof window !== 'undefined') {
+      const ok = window.confirm(`Are you sure you want to delete "${char.name}" from Trii Plaza?`);
+      if (!ok) return;
+    }
+    if (this.selectedResidentId() === char.id) {
+      this.selectedResidentId.set(null);
+    }
+    if (this.speakingMiiId() === char.id) {
+      this.speakingMiiId.set(null);
+    }
+    this.agents.update((cur) => {
+      const next = { ...cur };
+      delete next[char.id];
+      return next;
+    });
+    this.store.deleteFromPlaza(char.id);
+    this.store.showBanner(`Deleted "${char.name}" from Trii Plaza.`);
+
+    const houseResident = this.store.houseModalResident();
+    if (
+      houseResident &&
+      (houseResident.id === char.id ||
+        this.getResidentsInHouse(houseResident.houseNumber || 1).length === 0)
+    ) {
+      this.store.closeHouse();
+    }
   }
 
   protected onHouseModalBackdrop(event: MouseEvent): void {

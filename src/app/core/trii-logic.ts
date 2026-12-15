@@ -295,6 +295,434 @@ function pick<T>(list: readonly T[], rng: () => number): T {
   return list[Math.min(list.length - 1, Math.max(0, index))];
 }
 
+interface RegionCatchphrasePool {
+  openings: string[];
+  vibes: string[];
+  closings: string[];
+  punchlines: string[];
+}
+
+const REGION_CATCHPHRASE_POOLS: Record<TriiRegionCode, RegionCatchphrasePool> = {
+  BD: {
+    openings: [
+      'Assalamu Alaikum!',
+      'Kemon acho shobai!',
+      'Nomoshkar!',
+      'Shuvo shokal bondhu!',
+      'Areh bondhu!',
+      'Salam bondhura!',
+      'Ki khobor shobar!',
+      'Ohe bondhu shono!',
+    ],
+    vibes: [
+      'Dhaka city te jomjomat adda hobe!',
+      'Cholo gorom cha ar singara khai!',
+      'Monsoon brishti ar shonar roder bhalobasha!',
+      "Cox's Bazar er batashe shanti khuje pai!",
+      'Cricket ground e chokka mere shuru!',
+      'Gramer shobuj math ar nodir mridu hawa!',
+      'Fuchka kheye anonde mon bhorabo aj!',
+      'Amar shonar bangla theke onek bhalobasha!',
+    ],
+    closings: [
+      'Trii Plaza te rock korbo aj!',
+      'Shobai mile anondo kori!',
+      'Smile korbe shob shomoy!',
+      'Cholo shuru kori notun din!',
+      'Always ready for friendly adventure!',
+      'Holo to shuru chomotkar adda!',
+    ],
+    punchlines: [
+      'Bhalobasha ar anonde bhoriye debo Trii Plaza!',
+      'Dhaka theke shobar jonno onek onek bhalobasha!',
+      'Adda, hashi, ar dosti — ei holo jibon!',
+    ],
+  },
+  JP: {
+    openings: [
+      'Konnichiwa!',
+      'Ohayou gozaimasu!',
+      'Yahho!',
+      'Moshi moshi!',
+      'Doumo doumo!',
+      'Hajimemashite!',
+      'Konnichiwa minna-san!',
+    ],
+    vibes: [
+      'Tokyo no kaze ga totemo kimochi ii!',
+      'Matcha latte nonde kyou mo genki!',
+      'Shibuya kousaten kara genki o todokemasu!',
+      'Sakura no hanabira to issho ni asobou!',
+      'Akihabara de energy full charge!',
+      'Onsen de nonbiri relax shita kibun!',
+      'Kawaii vibes dake de susumou!',
+      'Atatakai ramen o tabete egao ippai!',
+    ],
+    closings: [
+      'Kyou mo ichinichi ganbarou!',
+      'Trii Plaza de asobimashou!',
+      'Yoroshiku onegaishimasu!',
+      'Saa, issho ni tanoshimou!',
+      'Zettai daijoubu da yo!',
+      'Itsudemo egao de ikou!',
+    ],
+    punchlines: [
+      'Mirai e mukatte, egao de zenryoku jump!',
+      'Nippon kara no ai to genki o todokeru yo!',
+      'Tanoshisa mugendai no Trii Plaza e youkoso!',
+    ],
+  },
+  US: {
+    openings: [
+      "Hey y'all!",
+      "What's good!",
+      'Howdy friend!',
+      "Yo what's up!",
+      'Hello there!',
+      "What's kickin'!",
+      'Good morning folks!',
+      'Hey everyone!',
+    ],
+    vibes: [
+      'Cruising down Route 66 with the top down!',
+      'Grabbing hot dogs and iced coffee for the crew!',
+      'Big city energy and neon skyline shining bright!',
+      'Catching the golden California sunset breeze!',
+      'Broadway lights and starry summer night vibes!',
+      'BBQ feast sizzling hot off the grill!',
+      'Living the good dream with awesome friends!',
+      'Coast to coast smiles heading your way!',
+    ],
+    closings: [
+      'Ready to rock Trii Plaza!',
+      "Let's get this party started!",
+      'Keep shining bright, superstar!',
+      'Good times all day long!',
+      "Can't wait to hang out and chill!",
+      "Let's roll into today's adventure!",
+    ],
+    punchlines: [
+      'Bringing that championship energy straight to the Plaza!',
+      'High fives, good music, and zero worries today!',
+      'Born to explore and ready to make great memories!',
+    ],
+  },
+  GB: {
+    openings: [
+      'Cheerio!',
+      'Right then, lovely to see you!',
+      'Splendid day!',
+      'Pip pip!',
+      'Alright mate!',
+      'Good afternoon!',
+      'Top of the morning!',
+    ],
+    vibes: [
+      "Kettle's on and fresh Earl Grey is brewing!",
+      'A brisk, proper stroll through Hyde Park!',
+      "Big Ben's chiming loud and proud across the river!",
+      'Crisp golden fish and chips by the seaside pier!',
+      'Dodging gentle London drizzle in absolute style!',
+      "Hop on the double-decker bus, we're right on schedule!",
+      'Cosy pub warmth and cracking good banter!',
+    ],
+    closings: [
+      'Smashing good times in Trii Plaza!',
+      'Fancy a delightful chat over tea?',
+      'Keep calm and smile on, old chap!',
+      'Proper chuffed to be here with you all!',
+      'Brilliant vibes and jolly company ahead!',
+    ],
+    punchlines: [
+      "Nothing a warm cuppa and good friends can't solve!",
+      'Splendid cheer from London straight to your doorstep!',
+      'A true gentleman and scholar of the Trii Plaza!',
+    ],
+  },
+  BR: {
+    openings: [
+      'Olá amigos!',
+      'E aí, tudo bem!',
+      'Fala galera!',
+      'Beleza pura!',
+      'Oi oi oi!',
+      'Salve salve!',
+      'Tudo joia!',
+    ],
+    vibes: [
+      'Samba no pé e alegria vibrando no coração!',
+      'Pôr do sol em Copacabana tá lindo demais!',
+      'Tomando uma tigela de açaí bem gelada!',
+      'Ritmo de Carnaval e sorriso de orelha a orelha!',
+      'Aquela energia de gol aos 45 do segundo tempo!',
+      'Pão de queijo quentinho saindo do forno agora!',
+      'Brisa boa da praia e calor gostoso no ar!',
+    ],
+    closings: [
+      'Trii Plaza é pura festa e festa boa!',
+      'Vamos dançar e celebrar a vida!',
+      'Alegria que contagia o dia inteiro!',
+      'Bora ser feliz sem moderação!',
+      'Muita energia positiva pra nós todos!',
+    ],
+    punchlines: [
+      'O Brasil é alegria, calor e abraço apertado!',
+      'Vem comigo que a festa na Plaza já começou!',
+      'Coração verde e amarelo batendo forte aqui!',
+    ],
+  },
+  FR: {
+    openings: [
+      'Bonjour à tous!',
+      "Coucou l'ami!",
+      'Salut tout le monde!',
+      'Enchanté!',
+      'Ah, quelle belle journée!',
+      'Bienvenue!',
+      'Allô allô!',
+    ],
+    vibes: [
+      'Café au lait crémeux et croissant tout chaud!',
+      'Vue magnifique sur la Tour Eiffel qui scintille!',
+      'Une balade romantique le long de la Seine!',
+      'Douce brise de Provence et parfum de lavande!',
+      'Chic parisien et bonne humeur absolue!',
+      'Pain au chocolat croustillant pour le goûter!',
+      "L'art de vivre à la française au grand soleil!",
+    ],
+    closings: [
+      'Prêt pour faire la fête sur la Plaza!',
+      "C'est absolument délicieux et magnifique!",
+      'À très bientôt mon très cher ami!',
+      'Sourire garanti et élégance pour la journée!',
+      'La vie est tellement belle avec vous!',
+    ],
+    punchlines: [
+      "C'est la vie, pleine de charme, de rires et de style!",
+      'Un bisou chaleureux de Paris pour la Trii Plaza!',
+      'Joie de vivre et gourmandise sans limites!',
+    ],
+  },
+  KR: {
+    openings: [
+      'Annyeonghaseyo!',
+      'Daebak!',
+      'Annyeong chingu!',
+      'Bangawayo!',
+      'Hwaiting!',
+      'Eoseo oseyo!',
+      'Jal jinaess-eoyo!',
+    ],
+    vibes: [
+      'Seoul night view from Namsan Tower is dazzling!',
+      'Tteokbokki and kimbap snack time with besties!',
+      'K-Pop beat drumming straight in my heart!',
+      'Han River cool evening breeze feels amazing!',
+      'Hongdae street dance performance on fire!',
+      'Sweet mango bingsu dessert to share together!',
+      'Sparkling neon lights and unstoppable happy vibes!',
+    ],
+    closings: [
+      "Trii Plaza hwaiting, let's shine today!",
+      "Let's make unforgettable happy moments together!",
+      'Always stay joyful, healthy and smiling!',
+      "Gachi norja, let's play all day!",
+      'Sending sweet finger hearts to everyone!',
+    ],
+    punchlines: [
+      'Sparkle like stars under the Seoul night sky!',
+      'Music, delicious food, and friendship forever!',
+      'Today is going to be truly daebak!',
+    ],
+  },
+  IN: {
+    openings: [
+      'Namaste dosto!',
+      'Kem cho!',
+      'Vanakkam!',
+      'Sat Sri Akal!',
+      'Namaskara!',
+      'Arre wah kya baat hai!',
+      'Pranam ji!',
+    ],
+    vibes: [
+      'Adrak masala chai and crispy hot samosas are served!',
+      'Diwali lights and colorful rangoli shining everywhere!',
+      'Upbeat Bollywood rhythms making everyone dance!',
+      'Taj Mahal golden sunrise bringing peaceful love!',
+      'Festive colors of joy floating in the fresh air!',
+      'Exciting street cricket matches at every corner!',
+      'Sweet gulab jamun feast to brighten up the day!',
+    ],
+    closings: [
+      'Trii Plaza mein khoob maza aayega!',
+      'Dil se dosti, always together as one!',
+      'Khush raho, hamesha muskurate raho!',
+      "Let's celebrate life with open arms!",
+      'Full energy and blessings to everyone!',
+    ],
+    punchlines: [
+      'India se dher saara pyaar aur masti Plaza ke liye!',
+      'Zindagi gulzar hai, let us sing and dance!',
+      'Warm smiles, big hearts, and endless celebrations!',
+    ],
+  },
+  CA: {
+    openings: [
+      'Hey there, eh!',
+      'Good day!',
+      'Bonjour friend!',
+      "How's it going, buddy!",
+      'Warm hello from the Great White North!',
+      'Hey folks!',
+    ],
+    vibes: [
+      'Crisp golden poutine and warm amber maple syrup!',
+      'Rocky Mountain trail high above turquoise lakes!',
+      'Hockey night excitement under dazzling northern lights!',
+      'Fresh crisp pine forest breeze waking up the spirit!',
+      'Timbit treats and double-double coffee in hand!',
+      'Cozy flannel jacket and campfire warmth with friends!',
+    ],
+    closings: [
+      'Spreading kindness and good cheer all across Trii Plaza, eh!',
+      'Friendly vibes and big warm smiles forever!',
+      'Have yourself a fantastic, cozy day, eh!',
+      'Always happy to lend a helping hand!',
+      'Cheers to our great neighborhood!',
+    ],
+    punchlines: [
+      'True North strong, friendly, and always welcoming!',
+      'Kindness is our favorite language in Trii Plaza!',
+      'Cold winter winds but the warmest hearts around!',
+    ],
+  },
+  DE: {
+    openings: [
+      'Hallo zusammen!',
+      'Guten Tag!',
+      'Servus!',
+      'Moin moin!',
+      'Grüß Gott!',
+      'Willkommen allerseits!',
+      'Mahlzeit!',
+    ],
+    vibes: [
+      'Frische knusprige Brezeln und kühle Apfelschorle!',
+      'Schwarzwald forest trails with clean fresh pine air!',
+      'Precision craftsmanship and hearty cheerful laughter!',
+      'Scenic Rhine valley castles glowing under the sun!',
+      'Cozy bakery smells with warm Apfelstrudel!',
+      'Festive brass bands and joyful festival gathering!',
+    ],
+    closings: [
+      'Trii Plaza macht heute richtig riesigen Spaß!',
+      'Lass uns loslegen und gemeinsam feiern!',
+      'Einen wunderschönen, sonnigen Tag noch!',
+      'Immer mit einem freundlichen Lächeln unterwegs!',
+      'Beste Laune und tolle Musik garantiert!',
+    ],
+    punchlines: [
+      'Gute Freunde, gutes Wetter und grenzenloser Spaß!',
+      'Mit Herz und Schwung hinein in die Trii Plaza!',
+      'Einfach wunderbar, hier mit euch zu sein!',
+    ],
+  },
+  NG: {
+    openings: [
+      'How far now!',
+      'Kedu!',
+      'Bawo ni o!',
+      'Sannu!',
+      'Greetings my people!',
+      'E kaaro o!',
+      'Wassup my good friend!',
+    ],
+    vibes: [
+      'Hot smoky party Jollof rice is simmering sweet!',
+      'Lagos energy popping with full vibrant ginger!',
+      'Catchy Afrobeats rhythm moving feet everywhere!',
+      'No dulling around here, every single second counts!',
+      'Suya spice sizzling hot off the evening grill!',
+      'Colorful Ankara fashion turning every head!',
+    ],
+    closings: [
+      'Trii Plaza go sweet die today, trust me!',
+      'We dey here for good vibes and pure enjoyment!',
+      'Make we groove and dance together!',
+      'Keep your head high and shine bright like gold!',
+      'Blessings on blessings for all our friends!',
+    ],
+    punchlines: [
+      'Naija spirit no dey carry last, we bring the energy!',
+      'Pure joy, sweet laughter, and plenty celebration!',
+      'Lagos to Trii Plaza, full vibes confirmed!',
+    ],
+  },
+  AU: {
+    openings: [
+      "G'day mate!",
+      'How ya going!',
+      "G'day cobber!",
+      'Good on ya!',
+      'Hey legend!',
+      "G'day everyone!",
+      'Howzit going!',
+    ],
+    vibes: [
+      'Snags sizzling nicely on the sunny backyard barbie!',
+      'Catching sweet morning waves at Bondi Beach!',
+      'Kangaroo hopping across the golden red outback!',
+      'Fresh flat white coffee hitting the spot just right!',
+      'Sunscreen on, broad-brim hat, ready for the surf!',
+      'Great Barrier Reef coral shining under the clear ocean!',
+    ],
+    closings: [
+      'Trii Plaza is an absolute beauty today!',
+      "No worries at all, mate, she'll be right!",
+      'Ripper day to hang out and have a laugh!',
+      'Cheers to great mates and sunny blue skies!',
+      "Too easy, let's get straight into the fun!",
+    ],
+    punchlines: [
+      'Fair dinkum, you guys are the best mates around!',
+      'Sunshine, surf, and endless good times in the Plaza!',
+      'Crikey, what a fantastic day to be alive and smiling!',
+    ],
+  },
+};
+
+export function generateInfiniteCatchphrase(
+  regionCode: TriiRegionCode,
+  seed = Date.now(),
+  characterName?: string
+): string {
+  const pool = REGION_CATCHPHRASE_POOLS[regionCode] ?? REGION_CATCHPHRASE_POOLS.BD;
+  const rng = createMulberry32(seed);
+
+  const open = pick(pool.openings, rng);
+  const vibe = pick(pool.vibes, rng);
+  const close = pick(pool.closings, rng);
+  const punchline = pick(pool.punchlines, rng);
+
+  const pattern = Math.floor(rng() * 5);
+  switch (pattern) {
+    case 0:
+      return `${open} ${vibe} ${close}`;
+    case 1:
+      return `${open} ${vibe}`;
+    case 2:
+      return characterName
+        ? `${open} I'm ${characterName}, and ${vibe.toLowerCase()} ${close}`
+        : `${open} ${vibe} ${close}`;
+    case 3:
+      return `${open} ${punchline}`;
+    case 4:
+    default:
+      return `${vibe} ${close}`;
+  }
+}
+
 export function createRandomTrii(seed = Date.now()): TriiCharacter {
   const rng = createMulberry32(seed);
   const genders: TriiGender[] = ['Female', 'Male', 'Non-Binary'];
@@ -302,7 +730,6 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
   const name = generateInfiniteName(seed ^ 0x9e3779b9, 'all');
   const regionCodes = Object.keys(TRII_REGIONS) as TriiRegionCode[];
   const regionCode = pick(regionCodes, rng);
-  const region = TRII_REGIONS[regionCode];
   const hairSwatch = pick(HAIR_COLORS, rng);
   const skinSwatch = pick(SKIN_TONES.slice(0, 7), rng);
   const eyeSwatch = pick(EYE_COLORS, rng);
@@ -320,7 +747,7 @@ export function createRandomTrii(seed = Date.now()): TriiCharacter {
     gender,
     creator: 'NanoBinanas',
     regionCode,
-    catchphrase: region.greeting,
+    catchphrase: generateInfiniteCatchphrase(regionCode, seed ^ 0x85ebca6b, name),
 
     faceShape: pick(FACE_SHAPE_OPTIONS, rng),
     faceWidth: Number((0.92 + rng() * 0.16).toFixed(2)),
@@ -460,11 +887,23 @@ export function removeFromPlazaRoster(
 ): TriiCharacter[] {
   return roster
     .filter((item) => item.id !== id)
-    .map((item) =>
-      item.friendIds?.includes(id)
-        ? { ...item, friendIds: item.friendIds.filter((fid) => fid !== id) }
-        : item
-    );
+    .map((item) => {
+      let mod = item;
+      if (mod.friendIds?.includes(id)) {
+        mod = { ...mod, friendIds: mod.friendIds.filter((fid) => fid !== id) };
+      }
+      if (mod.spouseId === id) {
+        mod = { ...mod, spouseId: undefined, relationshipStatus: 'single' };
+      }
+      if (mod.crushId === id) {
+        mod = {
+          ...mod,
+          crushId: undefined,
+          relationshipStatus: mod.relationshipStatus === 'dating' ? 'single' : mod.relationshipStatus,
+        };
+      }
+      return mod;
+    });
 }
 
 export function areMiiFriends(a: TriiCharacter, bId: string): boolean {
